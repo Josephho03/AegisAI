@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..models import Asset, Event, Identity
 from ..util import DomainError, canonical, digest, new_id, redact, utcnow
 
-EVENT_TYPES = Literal["auth", "file_access", "integrity", "acl_change", "artifact", "app_health"]
+EVENT_TYPES = Literal["auth", "file_access", "integrity", "acl_change", "artifact", "app_health", "posture"]
 
 
 class EventIn(BaseModel):
@@ -21,7 +21,7 @@ class EventIn(BaseModel):
 
     source: str = Field(min_length=1, max_length=80)
     source_event_id: str = Field(min_length=1, max_length=120)
-    source_type: Literal["synthetic", "replay", "observed_lab"]
+    source_type: Literal["synthetic", "replay", "observed_lab", "observed_host", "observed_github"]
     timestamp: AwareDatetime
     asset_id: str = Field(max_length=64)
     identity_id: str | None = Field(default=None, max_length=64)

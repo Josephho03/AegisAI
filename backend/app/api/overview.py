@@ -120,6 +120,8 @@ def _briefing(active: list[Incident], resolved: list[Incident], denied: int, ass
 
 @router.get("/drift")
 def drift(who: Reader, db: Db) -> dict[str, Any]:
+    if not who.is_lab:
+        return {"status": "unavailable", "reason": "This model is only used in the lab. Real computers learn their own baseline."}
     events = list(db.scalars(select(Event).where(
         Event.workspace_id == who.workspace_id, Event.identity_id.is_not(None), Event.lab_run_id.is_(None),
         Event.event_type.in_(["auth", "file_access"]), Event.timestamp > utcnow() - timedelta(days=7)).order_by(Event.timestamp)))

@@ -25,7 +25,7 @@ class ActionSpec:
     action_type: str
     title: str
     params: type[BaseModel]
-    target_kind: str  # identity | config | document
+    target_kind: str  # identity | config | document | host file
     resource_kind: str
     effect: str
     preconditions: tuple[str, ...]
@@ -74,10 +74,24 @@ CATALOG: dict[str, ActionSpec] = {
             ("File hash equals the approved hash", "An approved account can open the document"),
             "Write back the exact file captured in the snapshot",
         ),
+        ActionSpec(
+            "HOST_RESTORE_FILE", "Restore approved file", BaselineParams, "host file", "hostfile",
+            "The sensor on that computer replaces the file with its approved copy.",
+            ("The file is unchanged since the preview", "The owner started the sensor with --allow-restore",
+             "The computer holds the exact approved copy"),
+            ("A fresh SHA-256 from disk equals the approved hash", "It is still equal a moment later"),
+            "Put back the version saved on that computer just before the change",
+        ),
     )
 }
+LAB_ACTIONS = tuple(sorted(a for a in CATALOG if a.startswith("LAB_")))
+HOST_ACTIONS = tuple(sorted(a for a in CATALOG if a.startswith("HOST_")))
 
-ROLLBACK_ACTION = "LAB_ROLLBACK_ACTION"
+ROLLBACK_ACTION = "ROLLBACK_ACTION"
+
+
+def actions_for(is_lab: bool) -> tuple[str, ...]:
+    return LAB_ACTIONS if is_lab else HOST_ACTIONS
 
 
 def describe(spec: ActionSpec) -> dict[str, Any]:

@@ -6,6 +6,7 @@ read-only capability and, where access is the question, makes real requests as t
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +27,7 @@ from ..models import (
 from ..plans.catalog import CATALOG
 from ..util import DomainError, new_id, utcnow
 
+SETTLE_SECONDS = 2.0
 CONTROL_ACCOUNT = "acct-mara"
 SECOND_CONTROL = "acct-devin"
 
@@ -64,9 +66,15 @@ def _equal(name: str, expected: Any, observed: Any) -> Check:
     return Check(name, expected == observed, str(expected), str(observed))
 
 
-def check_action(db: Session, lab: LabClient, action: ResponseAction) -> list[Check]:
+def check_action(db: Session, lab: Any, action: ResponseAction) -> list[Check]:
     kind, target = action.action_type, action.target
     control = SECOND_CONTROL if target == CONTROL_ACCOUNT else CONTROL_ACCOUNT
+    if kind == "HOST_RESTORE_FILE":
+        approved = db.get(Baseline, action.params["baseline_id"])
+        want = approved.content_hash if approved else "missing"
+        first = _equal("Fresh SHA-256 from disk equals the approved version", want, lab.inspect(target) or "file missing")
+        time.sleep(SETTLE_SECONDS)  # something still running on that computer could change it straight back
+        return [first, _equal("Still the approved version a moment later", want, lab.inspect(target) or "file missing")]
     if kind == "LAB_SUSPEND_TEST_ACCOUNT":
         return [_equal(f"Sign-in as {target} is refused", "account_suspended", _try_login(lab, target)),
                 _equal(f"Unrelated account {control} still signs in", "signed in", _try_login(lab, control))]
@@ -92,6 +100,13 @@ def check_action(db: Session, lab: LabClient, action: ResponseAction) -> list[Ch
         checks.append(_equal(f"Approved account {CONTROL_ACCOUNT} opening {target}", "opened",
                              _try_open(lab, CONTROL_ACCOUNT, target)))
     return checks
+
+
+def check_rest(lab: Any, incident: Incident, actions: list[ResponseAction]) -> list[Check]:
+    """Restoring some of the changed files does not resolve an incident about all of them."""
+    done = {a.target for a in actions}
+    left = [s["target"] for s in incident.task_scope if s["action_type"] == "HOST_RESTORE_FILE" and s["target"] not in done]
+    return [_equal("Changed files not restored yet", 0, len(left))] if left else []
 
 
 def check_containment(db: Session, lab: LabClient, incident: Incident) -> list[Check]:

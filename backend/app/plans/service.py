@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 
 from ..audit.service import Actor, activity, record
 from ..config import get_settings
+from ..hosts.channel import is_lab, state_hash
 from ..incidents.state import transition
 from ..lab_client import LabClient
-from ..models import Approval, Incident, ResponseAction, ResponsePlan, Runbook
+from ..models import Approval, HostFile, Incident, ResponseAction, ResponsePlan, Runbook
 from ..policies.gateway import (
     ActionProposal,
     action_hash,
@@ -52,6 +53,25 @@ def preview(action_type: str, target: str, params: dict[str, Any], state: dict[s
         "captured_at": utcnow().isoformat()}
 
 
+def host_preview(db: Session, action_type: str, target: str) -> dict[str, Any]:
+    """Hashes and sizes only: file contents never leave the computer."""
+    spec, f = CATALOG[action_type], db.get(HostFile, target)
+    if f is None:
+        raise DomainError(404, "not_found", "That file is no longer watched.")
+    now = f"- now: {f'sha256 {f.live_hash[:32]}, {f.size} bytes' if f.live_hash else 'the file is missing'}"
+    return {
+        "resource": spec.resource(target), "state_hash": state_hash(f.id, f.live_hash),
+        "diff": [f"  {f.path}", now, f"+ approved: sha256 {(f.approved_hash or '')[:32]}"],
+        "changes": f.live_hash != f.approved_hash, "effect": spec.effect, "label": f.path,
+        "preconditions": list(spec.preconditions), "checks": list(spec.checks), "rollback": spec.rollback,
+        "captured_at": utcnow().isoformat()}
+
+
+def any_preview(db: Session, workspace_id: str, action_type: str, target: str, params: dict[str, Any],
+                state: dict[str, Any] | None) -> dict[str, Any]:
+    return host_preview(db, action_type, target) if state is None else preview(action_type, target, params, state)
+
+
 def runbook_proposals(incident: Incident) -> list[ActionProposal]:
     return [ActionProposal(**s, rationale=f"Standard step for {incident.incident_type.replace('_', ' ')}.")
             for s in incident.task_scope]
@@ -70,7 +90,7 @@ def create_plan(db: Session, incident: Incident, actor: Actor, proposals: list[A
         expires_at=now + timedelta(minutes=get_settings().plan_ttl_minutes))
     db.add(plan)
     db.flush()
-    state = LabClient().state()
+    state = LabClient().state() if is_lab(db, incident.workspace_id) else None
     allowed, seen = 0, set()
     for position, (proposal, who) in enumerate([(p, proposed_by) for p in proposals] + (extra or [])):
         decision = evaluate(db, incident.workspace_id, policy, proposal, incident.task_scope)
@@ -87,7 +107,7 @@ def create_plan(db: Session, incident: Incident, actor: Actor, proposals: list[A
         if decision.effect != "deny":
             allowed += 1
             action.status = "PROPOSED"
-            action.preview = preview(action.action_type, action.target, action.params, state)
+            action.preview = any_preview(db, incident.workspace_id, action.action_type, action.target, action.params, state)
             action.state_hash = action.preview["state_hash"]
             action.action_hash = action_hash(plan, action)
         db.add(action)

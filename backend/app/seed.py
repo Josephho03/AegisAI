@@ -27,7 +27,7 @@ from .models import (
     User,
     Workspace,
 )
-from .policies.gateway import DEFAULT_POLICY
+from .policies.gateway import DEFAULT_POLICY, HOST_POLICY
 from .recovery.service import sync_lab_state
 from .retrieval.service import sync_runbooks
 from .telemetry.service import EventIn, ingest
@@ -35,6 +35,7 @@ from .util import new_id, utcnow
 
 log = logging.getLogger("aegis.seed")
 WORKSPACE = "ws-lab"
+LIVE_WORKSPACE = "ws-live"
 
 ASSETS = [
     ("asset-portal", "Sample portal", "web application", "Platform team", "critical", ["cfg-portal"], ["web", "config"],
@@ -71,6 +72,16 @@ def seed(db: Session) -> None:
         _baselines(db)
         _background(db)
         record(db, system_actor("setup", WORKSPACE), "workspace.created", "workspace", WORKSPACE)
+    if db.get(Workspace, LIVE_WORKSPACE) is None:
+        db.add(Workspace(id=LIVE_WORKSPACE, name="My systems", is_lab=False))
+        db.flush()
+        db.add(Policy(id=new_id("pol"), workspace_id=LIVE_WORKSPACE, version=1, active=True, settings=HOST_POLICY,
+                      changed_by="setup", reason="Initial policy", created_at=utcnow()))
+        record(db, system_actor("setup", LIVE_WORKSPACE), "workspace.created", "workspace", LIVE_WORKSPACE)
+        # Accounts from before this workspace existed keep the role they have in the lab.
+        for old in db.scalars(select(Membership).where(Membership.workspace_id == WORKSPACE)):
+            db.add(Membership(user_id=old.user_id, workspace_id=LIVE_WORKSPACE, role=old.role))
+        db.flush()
     if cfg.demo_mode:
         if len(cfg.demo_password) < 10:
             raise SystemExit("AEGIS_DEMO_MODE needs AEGIS_DEMO_PASSWORD with at least 10 characters")
@@ -80,7 +91,8 @@ def seed(db: Session) -> None:
                 user = User(id=new_id("usr"), email=email, name=name, password_hash=hasher.hash(cfg.demo_password))
                 db.add(user)
                 db.flush()
-                db.add(Membership(user_id=user.id, workspace_id=WORKSPACE, role=role))
+                for workspace in (WORKSPACE, LIVE_WORKSPACE):
+                    db.add(Membership(user_id=user.id, workspace_id=workspace, role=role))
     sync_runbooks(db, cfg.knowledge_dir)
     if anomaly.load() is None:
         log.info("training the anomaly model")

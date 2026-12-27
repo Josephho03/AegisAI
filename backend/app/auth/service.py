@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from ..audit.service import Actor
 from ..config import get_settings
 from ..db import get_db
-from ..models import AuthSession, Membership, User
+from ..models import AuthSession, Membership, User, Workspace
 from ..util import DomainError, utcnow
 
 COOKIE = "aegis_session"
@@ -44,6 +44,8 @@ class Principal:
     workspace_id: str
     csrf_token: str
     token_hash: str
+    is_lab: bool = True
+    guide_seen: bool = True
 
     @property
     def permissions(self) -> frozenset[str]:
@@ -78,7 +80,7 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
-def _hash(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -92,23 +94,37 @@ def login(db: Session, email: str, password: str) -> tuple[str, User]:
     if not ok or user is None:
         raise DomainError(401, "invalid_login", "Email or password is incorrect.")
     token, now = secrets.token_urlsafe(32), utcnow()
-    db.add(AuthSession(token_hash=_hash(token), user_id=user.id, csrf_token=secrets.token_urlsafe(24),
+    mine = [w for w, _ in memberships(db, user.id)]
+    if not mine:
+        raise DomainError(403, "no_workspace", "This account has no workspace.")
+    last = db.scalar(select(AuthSession.workspace_id).where(AuthSession.user_id == user.id).order_by(AuthSession.last_used_at.desc()).limit(1))
+    workspace = last if last in [w.id for w in mine] else mine[0].id
+    db.add(AuthSession(token_hash=hash_token(token), user_id=user.id, workspace_id=workspace, csrf_token=secrets.token_urlsafe(24),
                        created_at=now, last_used_at=now,
                        expires_at=now + timedelta(hours=get_settings().session_hours)))
     return token, user
 
 
+def memberships(db: Session, user_id: str) -> list[tuple[Workspace, str]]:
+    """The user's workspaces, with the practice lab first."""
+    rows = db.execute(select(Workspace, Membership.role).join(Membership, Membership.workspace_id == Workspace.id)
+                      .where(Membership.user_id == user_id).order_by(Workspace.is_lab.desc(), Workspace.id))
+    return [(w, r) for w, r in rows]
+
+
 def current(request: Request, db: Annotated[Session, Depends(get_db)]) -> Principal:
     token = request.cookies.get(COOKIE, "")
     row = db.execute(
-        select(AuthSession, User, Membership)
-        .join(User, User.id == AuthSession.user_id).join(Membership, Membership.user_id == User.id)
-        .where(AuthSession.token_hash == _hash(token), AuthSession.revoked.is_(False),
+        select(AuthSession, User, Membership, Workspace)
+        .join(User, User.id == AuthSession.user_id).join(
+            Membership, (Membership.user_id == User.id) & (Membership.workspace_id == AuthSession.workspace_id))
+        .join(Workspace, Workspace.id == AuthSession.workspace_id)
+        .where(AuthSession.token_hash == hash_token(token), AuthSession.revoked.is_(False),
                AuthSession.expires_at > utcnow(), User.enabled.is_(True))
     ).first()
     if not row:
         raise DomainError(401, "not_signed_in", "Sign in to continue.")
-    session, user, membership = row
+    session, user, membership, workspace = row
     if request.method not in ("GET", "HEAD") and not hmac.compare_digest(
         request.headers.get("x-csrf-token", ""), session.csrf_token
     ):
@@ -117,7 +133,7 @@ def current(request: Request, db: Annotated[Session, Depends(get_db)]) -> Princi
         session.last_used_at = utcnow()
         db.commit()
     return Principal(user.id, user.email, user.name, membership.role, membership.workspace_id,
-                     session.csrf_token, session.token_hash)
+                     session.csrf_token, session.token_hash, workspace.is_lab, user.guide_seen_at is not None)
 
 
 def need(permission: str) -> Callable[..., Principal]:
@@ -126,6 +142,17 @@ def need(permission: str) -> Callable[..., Principal]:
             raise DomainError(403, "forbidden", f"Your role ({principal.role}) cannot do this.")
         return principal
     return check
+
+
+def change_password(db: Session, principal: Principal, old: str, new: str) -> None:
+    user = db.get_one(User, principal.user_id)
+    try:
+        hasher.verify(user.password_hash, old)
+    except (VerifyMismatchError, InvalidHashError):
+        raise DomainError(403, "wrong_password", "The current password is not right.") from None
+    user.password_hash = hasher.hash(new)
+    for other in db.scalars(select(AuthSession).where(AuthSession.user_id == user.id, AuthSession.token_hash != principal.token_hash)):
+        other.revoked = True
 
 
 def logout(db: Session, principal: Principal) -> None:

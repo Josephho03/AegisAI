@@ -6,6 +6,8 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..audit.service import Actor, activity, record, system_actor
+from ..hosts.channel import channel_for, is_lab
+from ..hosts.service import refresh_health
 from ..incidents.state import transition
 from ..lab_client import LabClient
 from ..models import (
@@ -16,6 +18,7 @@ from ..models import (
     ResponseAction,
     ResponsePlan,
     RollbackRecord,
+    Sensor,
     Snapshot,
 )
 from ..plans.catalog import CATALOG, ROLLBACK_ACTION
@@ -29,6 +32,10 @@ RETRYABLE = {"lab_unavailable"}
 
 def sync_lab_state(db: Session, workspace_id: str, lab: LabClient | None = None) -> None:
     """Refresh displayed account status and asset health from what the lab reports now."""
+    if not is_lab(db, workspace_id):
+        for sensor in db.scalars(select(Sensor).where(Sensor.workspace_id == workspace_id)):
+            refresh_health(db, sensor)
+        return
     lab = lab or LabClient()
     state = lab.state()
     for account in state["accounts"]:
@@ -45,7 +52,7 @@ def sync_lab_state(db: Session, workspace_id: str, lab: LabClient | None = None)
 
 
 def execute_action(db: Session, workspace_id: str, action_id: str, actor_name: str) -> str:
-    lab, worker = LabClient(), system_actor("executor", workspace_id)
+    lab, worker = channel_for(db, workspace_id), system_actor("executor", workspace_id)
     incident, plan, action = load_action(db, workspace_id, action_id, lock=True)
     if action.status not in ("APPROVED", "EXECUTING"):
         return f"skipped: action is {action.status}"
@@ -76,6 +83,7 @@ def execute_action(db: Session, workspace_id: str, action_id: str, actor_name: s
         return "skipped: already executed"
     else:
         execution.attempt += 1
+        db.commit()  # hold no lock while waiting for the target
 
     try:
         result = lab.act(action.action_type, action.target, action.params, action.state_hash or "", key)
@@ -97,7 +105,7 @@ def execute_action(db: Session, workspace_id: str, action_id: str, actor_name: s
     record(db, worker, "action.executed", "action", action.id, correlation_id=incident.lab_run_id or "",
            details={"execution": execution.id, "replayed": result["replayed"], "pre": result["pre_state_hash"],
                     "post": result["post_state_hash"], "requested_by": actor_name})
-    transition(db, incident, "VERIFYING", worker, "Lab change made. Running independent checks")
+    transition(db, incident, "VERIFYING", worker, "Change made. Running independent checks")
     db.commit()
     verify_execution(db, lab, incident, plan, action, execution)
     sync_lab_state(db, workspace_id, lab)
@@ -147,7 +155,7 @@ def settle(db: Session, lab: LabClient, incident: Incident, plan: ResponsePlan, 
         return
     if states and all(s == "VERIFIED" for s in states):
         # Re-run every check together: a later action must not have undone an earlier one.
-        checks = [c for a in actions for c in verifier.check_action(db, lab, a)]
+        checks = [c for a in actions for c in verifier.check_action(db, lab, a)] + verifier.check_rest(lab, incident, actions)
         plan.status = "completed"
         if verifier.save(db, incident.id, "final", checks):
             transition(db, incident, "RESOLVED", actor, f"All {len(checks)} independent checks passed")
@@ -176,7 +184,7 @@ def verify_containment(db: Session, incident: Incident) -> bool:
 
 
 def rollback(db: Session, workspace_id: str, execution_id: str, actor_name: str, reason: str) -> str:
-    lab, worker = LabClient(), system_actor("executor", workspace_id)
+    lab, worker = channel_for(db, workspace_id), system_actor("executor", workspace_id)
     execution = db.get(Execution, execution_id)
     if execution is None or execution.snapshot_id is None:
         raise DomainError(404, "not_found", "That execution has no snapshot to restore.")

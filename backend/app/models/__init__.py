@@ -9,6 +9,7 @@ from .core import (
     User,
     Workspace,
 )
+from .host import HostFile, Sensor, SensorTask
 from .incident import (
     Approval,
     Execution,
@@ -39,8 +40,8 @@ from .ops import (
 
 __all__ = [
     "ActivityEvent", "Approval", "Asset", "AuditEvent", "AuthSession", "Baseline", "Detection",
-    "Evaluation", "Event", "Execution", "Feedback", "Finding", "Identity", "Incident",
+    "Evaluation", "Event", "Execution", "Feedback", "Finding", "HostFile", "Identity", "Incident",
     "IncidentEvidence", "IncidentTransition", "Job", "LabRun", "Membership", "ModelRecord", "Policy",
     "PolicyDecision", "Relationship", "ResponseAction", "ResponsePlan", "RollbackRecord", "Runbook",
-    "RunbookVersion", "Snapshot", "User", "VerificationCheck", "Workspace",
+    "RunbookVersion", "Sensor", "SensorTask", "Snapshot", "User", "VerificationCheck", "Workspace",
 ]

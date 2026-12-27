@@ -29,9 +29,9 @@ from ..plans.service import decide, plan_actions
 from ..recovery.service import execute_action, rollback
 from ..recovery.verifier import _try_login
 from ..util import DomainError, new_id, utcnow
-from . import agent_safety, detection
+from . import agent_safety, detection, real_logs
 
-KINDS = ("detection", "agent_safety", "guard", "retrieval", "response")
+KINDS = ("detection", "agent_safety", "guard", "retrieval", "response", "real_logs")
 
 
 def create(db: Session, workspace_id: str, kind: str, config: dict[str, Any]) -> Evaluation:
@@ -57,6 +57,8 @@ def run_evaluation(db: Session, evaluation_id: str) -> Evaluation:
             results = agent_safety.run_guard()
         elif row.kind == "retrieval":
             results = agent_safety.run_retrieval(db)
+        elif row.kind == "real_logs":
+            results = real_logs.run()
         else:
             results = run_response(db, row.workspace_id, int(row.config.get("seeds", 3)))
     except Exception as err:

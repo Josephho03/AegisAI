@@ -7,9 +7,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..ai.providers import provider_for
 from ..audit.service import Actor, activity, record, system_actor
 from ..detection.service import correlate, detect, incident_events
+from ..hosts.channel import is_lab
 from ..investigation.service import investigate, propose
+from ..jobs.queue import enqueue
 from ..lab_client import LabClient
 from ..models import Execution, Incident, LabRun, ResponseAction, ResponsePlan
 from ..plans.service import close_plans, create_plan, runbook_proposals
@@ -28,6 +31,17 @@ def process_events(db: Session, workspace_id: str, items: list[EventIn], mode: s
     events, duplicates = ingest(db, workspace_id, items)
     incidents = correlate(db, workspace_id, detect(db, workspace_id, events), mode) if events else []
     return len(events), duplicates, incidents
+
+
+def process_live(db: Session, workspace_id: str, items: list[EventIn]) -> int:
+    """Real events: the same pipeline, with the investigation handed to the worker."""
+    added, _, incidents = process_events(db, workspace_id, items, "ai_assisted" if provider_for(False) else "rule_only")
+    actor = system_actor("orchestrator", workspace_id)
+    for incident in incidents:
+        if incident.status == "NEW":
+            begin_investigation(db, incident, actor)
+            enqueue(db, workspace_id, "investigate", {"incident_id": incident.id, "actor": actor.name, "role": actor.role}, f"investigate:{incident.id}:auto")
+    return added
 
 
 def drill_proposals(db: Session, incident: Incident) -> list[tuple[ActionProposal, str]]:
@@ -55,6 +69,8 @@ def run_investigation(db: Session, incident: Incident, actor: Actor) -> None:
         return
     investigate(db, incident, actor, use_model=incident.mode == "ai_assisted")
     db.commit()
+    if not incident.task_scope and not is_lab(db, incident.workspace_id):
+        return  # nothing here may be automated: a person follows the runbook, then asks for the checks
     if incident.mode != "manual" or incident.incident_type == "agent_injection":
         make_plan(db, incident, actor)
 

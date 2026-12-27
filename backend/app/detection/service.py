@@ -6,17 +6,18 @@ from collections import defaultdict
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..ai.injection import THRESHOLD, inspect_text
 from ..audit.service import activity, record, system_actor
+from ..hosts.channel import is_lab
 from ..incidents.state import ACTIVE
 from ..models import Asset, Baseline, Detection, Event, Identity, Incident, IncidentEvidence, Relationship
 from ..policies.gateway import scope_entry
 from ..util import new_id, utcnow
-from . import anomaly
+from . import anomaly, host
 from .features import LABELS, WINDOW, auth_rule, denied_rule, window_features
 
 RULES_VERSION = "rules-1"
@@ -30,6 +31,8 @@ def _detection(db: Session, **kw: Any) -> Detection:
 
 
 def detect(db: Session, workspace_id: str, events: list[Event]) -> list[Detection]:
+    if not is_lab(db, workspace_id):
+        return host.detect(db, workspace_id, events)
     found: list[Detection] = []
     base: dict[str, Any] = {"workspace_id": workspace_id}
 
@@ -126,19 +129,24 @@ TITLES = {
     "config_drift": "Portal configuration drifted from its approved baseline",
     "file_tamper": "Protected document accessed and altered",
     "agent_injection": "Help-desk ticket tries to hijack the AI analyst",
+    **host.TITLES,
 }
 
 
 def correlate(db: Session, workspace_id: str, detections: list[Detection], mode: str) -> list[Incident]:
     """Group by incident type, subject and lab run (or a one-hour window without a run)."""
     touched: dict[str, Incident] = {}
+    lab = is_lab(db, workspace_id)
     for det in (d for d in detections if d.incident_type):
-        subject = det.identity_id if det.incident_type == "account_compromise" else det.asset_id
+        subject = det.identity_id if det.incident_type in ("account_compromise", "host_account_compromise") else det.asset_id
         key = f"{det.incident_type}:{subject}:{det.lab_run_id or 'live'}"
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
         incident = db.scalar(select(Incident).where(
             Incident.workspace_id == workspace_id, Incident.correlation_key == key,
-            Incident.status.in_(ACTIVE), Incident.created_at > utcnow() - timedelta(hours=1)))
+            Incident.status.in_(ACTIVE), Incident.created_at > utcnow() - timedelta(hours=1) if lab else true())
+            .order_by(Incident.number.desc()).limit(1))
+        if incident is None and det.incident_type == "login_attack" and _snoozed(db, workspace_id, key):
+            continue
         if incident is None:
             incident = _open_incident(db, workspace_id, det, key, mode)
         touched[incident.id] = incident
@@ -155,6 +163,13 @@ def correlate(db: Session, workspace_id: str, detections: list[Detection], mode:
     return list(touched.values())
 
 
+def _snoozed(db: Session, workspace_id: str, key: str) -> bool:
+    """Password guessing can go on for weeks. After someone dismisses it, stay quiet about it for a day."""
+    return db.scalar(select(Incident.id).where(
+        Incident.workspace_id == workspace_id, Incident.correlation_key == key, Incident.status == "DISMISSED",
+        Incident.updated_at > utcnow() - timedelta(days=1)).limit(1)) is not None
+
+
 def _shares_events(db: Session, incident: Incident, det: Detection) -> bool:
     return db.scalar(select(IncidentEvidence.id).where(
         IncidentEvidence.incident_id == incident.id, IncidentEvidence.ref_id.in_(det.event_ids)).limit(1)) is not None
@@ -165,10 +180,11 @@ def _open_incident(db: Session, workspace_id: str, det: Detection, key: str, mod
     number = (db.scalar(select(func.max(Incident.number)).where(Incident.workspace_id == workspace_id)) or 0) + 1
     first = db.scalars(select(Event).where(Event.id.in_(det.event_ids)).order_by(Event.timestamp)).first()
     who = db.get(Identity, det.identity_id) if det.identity_id else None
-    now = utcnow()
+    asset, now = db.get(Asset, det.asset_id), utcnow()
     incident = Incident(
         id=new_id("inc"), number=number, workspace_id=workspace_id,
-        title=TITLES[det.incident_type or ""].format(who=who.name if who else "an account"),
+        title=TITLES[det.incident_type or ""].format(
+            who=who.name if who else "an account", asset=asset.name if asset else "a system")[:200],
         incident_type=det.incident_type or "", severity="medium", mode=mode,
         source_type=first.source_type if first else "synthetic", correlation_key=key, asset_ids=[],
         identity_ids=[], task_scope=[], lab_run_id=det.lab_run_id,
@@ -222,8 +238,9 @@ def _refresh(db: Session, incident: Incident) -> None:
     incident.identity_ids = sorted({d.identity_id for d in detections if d.identity_id})
     incident.first_event_at = min(e.timestamp for e in events)
     incident.updated_at = utcnow()
-    incident.task_scope = _task_scope(db, incident, detections, events)
-    incident.severity, incident.severity_reason, incident.impact = _assess(db, incident, events)
+    real = incident.incident_type in host.TITLES
+    incident.task_scope = host.scope_for(db, incident, events) if real else _task_scope(db, incident, detections, events)
+    incident.severity, incident.severity_reason, incident.impact = (host.assess if real else _assess)(db, incident, events)
     _relationships(db, incident, events)
 
 

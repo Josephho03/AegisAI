@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from fastapi import APIRouter
@@ -17,6 +18,7 @@ from ..models import (
     AuditEvent,
     Feedback,
     Finding,
+    HostFile,
     Identity,
     Incident,
     IncidentEvidence,
@@ -30,7 +32,7 @@ from ..plans.catalog import CATALOG
 from ..plans.service import create_plan
 from ..policies.gateway import ActionProposal
 from ..util import DomainError, new_id, utcnow
-from .deps import Db, Investigator, Page, Reader, Size, own_incident
+from .deps import Db, Investigator, Page, Reader, Responder, Size, own_incident
 from .serialize import asset_names, incident_row, paged, plan_full, row
 
 router = APIRouter()
@@ -122,6 +124,7 @@ def relationships(who: Reader, db: Db, incident_id: str = "", relation: str = ""
     edges = list(db.scalars(stmt.limit(300)))
     labels = {f"asset:{k}": v for k, v in asset_names(db, who.workspace_id).items()}
     labels |= {f"identity:{i}": n for i, n in db.execute(select(Identity.id, Identity.name).where(Identity.workspace_id == who.workspace_id))}
+    labels |= {f"resource:{i}": re.split(r"[\\/]", p)[-1] for i, p in db.execute(select(HostFile.id, HostFile.path).where(HostFile.workspace_id == who.workspace_id))}
     labels |= {f"incident:{i}": f"INC-{n:04d}" for i, n in db.execute(select(Incident.id, Incident.number).where(Incident.workspace_id == who.workspace_id))}
     degree: dict[str, int] = {}
     for e in edges:
@@ -154,7 +157,7 @@ class PlanBody(BaseModel):
 def new_plan(incident_id: str, body: PlanBody, who: Investigator, db: Db) -> dict[str, Any]:
     incident = own_incident(db, who, incident_id, lock=True)
     if not incident.task_scope:
-        raise DomainError(409, "nothing_to_do", "This incident's evidence does not call for any lab change.")
+        raise DomainError(409, "nothing_to_do", "This incident's evidence does not call for any automatic change.")
     if incident.status not in ("INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL"):
         raise DomainError(409, "not_plannable", f"A plan cannot be made while the incident is {incident.status}.")
     if body.source == "analyst":
@@ -173,6 +176,29 @@ def new_plan(incident_id: str, body: PlanBody, who: Investigator, db: Db) -> dic
 def dismiss(incident_id: str, body: Reason, who: Investigator, db: Db) -> dict[str, Any]:
     incident = own_incident(db, who, incident_id, lock=True)
     transition(db, incident, "DISMISSED", who.actor, body.reason)
+    db.commit()
+    return {"status": incident.status}
+
+
+@router.post("/incidents/{incident_id}/confirm", status_code=202)
+def confirm(incident_id: str, body: Reason, who: Responder, db: Db) -> dict[str, Any]:
+    """A person did the runbook steps by hand. Their word is recorded; the checks decide."""
+    from ..hosts.confirm import MANUAL
+    incident = own_incident(db, who, incident_id, lock=True)
+    if incident.incident_type not in MANUAL or incident.status != "INVESTIGATING":
+        raise DomainError(409, "not_confirmable", "This incident is not waiting for steps done by hand.")
+    record(db, who.actor, "incident.steps_done", "incident", incident.id, reason=body.reason)
+    job = enqueue(db, who.workspace_id, "confirm", {"incident_id": incident.id, "actor": who.email, "role": who.role, "reason": body.reason}, f"confirm:{incident.id}:{new_id('n')}")
+    db.commit()
+    return {"job_id": job.id}
+
+
+@router.post("/incidents/{incident_id}/accept")
+def accept(incident_id: str, body: Reason, who: Responder, db: Db) -> dict[str, Any]:
+    """The change was legitimate: approve what is there now and close the incident."""
+    from ..hosts.confirm import accept_change
+    incident = own_incident(db, who, incident_id, lock=True)
+    accept_change(db, who.actor, incident, body.reason)
     db.commit()
     return {"status": incident.status}
 

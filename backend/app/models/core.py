@@ -23,6 +23,7 @@ class User(Base):
     name: Mapped[Str]
     password_hash: Mapped[Str]
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    guide_seen_at: Mapped[TsNull]
 
 
 class Membership(Base):
@@ -37,6 +38,7 @@ class AuthSession(Base):
     __tablename__ = "sessions"
     token_hash: Mapped[Pk]
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspaces.id"))
     csrf_token: Mapped[Str]
     created_at: Mapped[Ts]
     expires_at: Mapped[Ts]
@@ -57,6 +59,7 @@ class Asset(Base):
     tags: Mapped[Json] = mapped_column(default=list)
     description: Mapped[str] = mapped_column(Text, default="")
     fixture_ids: Mapped[Json] = mapped_column(default=list)
+    posture: Mapped[Json] = mapped_column(default=dict)  # live repositories: last reading and the approved one
     last_seen: Mapped[TsNull]
     created_at: Mapped[Ts]
 
@@ -72,7 +75,10 @@ class Identity(Base):
 
 
 class Baseline(Base):
-    """Known-good state, registered at lab setup and never learned from live state."""
+    """Known-good state: registered at lab setup, or approved by a person for a real computer.
+
+    It is never learned from live state without that approval.
+    """
 
     __tablename__ = "baselines"
     id: Mapped[Pk]

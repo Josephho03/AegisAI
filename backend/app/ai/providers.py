@@ -136,6 +136,14 @@ def get_provider() -> Provider | None:
     return None
 
 
+def provider_for(is_lab: bool) -> Provider | None:
+    """Real log data may go to a model on this computer. An outside provider needs a second, separate opt-in."""
+    provider = get_provider()
+    if provider and not is_lab and provider.name == "anthropic" and not get_settings().ai_allow_live_data:
+        return None
+    return provider
+
+
 def status() -> dict[str, Any]:
     cfg, provider = get_settings(), get_provider()
     if provider is None:

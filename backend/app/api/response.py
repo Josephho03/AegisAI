@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..audit.service import record
+from ..hosts.channel import channel_for
 from ..jobs.queue import enqueue
 from ..lab_client import LabClient
 from ..models import (
@@ -19,8 +20,8 @@ from ..models import (
     Runbook,
     RunbookVersion,
 )
-from ..plans.catalog import CATALOG, describe
-from ..plans.service import current_approval, decide, load_action, preview
+from ..plans.catalog import CATALOG, actions_for, describe
+from ..plans.service import any_preview, current_approval, decide, load_action
 from ..policies.gateway import ActionProposal, PolicySettings, active_policy, evaluate
 from ..recovery.verifier import check_action, save
 from ..util import DomainError, new_id, utcnow
@@ -65,11 +66,11 @@ def get_plan(plan_id: str, who: Reader, db: Db) -> dict[str, Any]:
 def dry_run(plan_id: str, who: Reader, db: Db) -> dict[str, Any]:
     """Preview again against live state. Read-only: it never changes the reviewed plan."""
     _, plan = _plan(db, who, plan_id)
-    state = LabClient().state()
+    state = LabClient().state() if who.is_lab else None
     out = []
     for a in plan_full(db, plan)["actions"]:
         if a["action_hash"]:
-            fresh = preview(a["action_type"], a["target"], a["params"], state)
+            fresh = any_preview(db, who.workspace_id, a["action_type"], a["target"], a["params"], state)
             out.append({"action_id": a["id"], **fresh, "stale": fresh["state_hash"] != a["state_hash"]})
     return {"actions": out}
 
@@ -92,7 +93,7 @@ def reject(action_id: str, body: DecisionBody, who: Responder, db: Db) -> dict[s
     incident, action = decide(db, who.actor, action_id, "reject", body.reason, body.action_hash)
     plan = db.get(ResponsePlan, action.plan_id)
     if plan:
-        settle(db, LabClient(), incident, plan, who.actor)
+        settle(db, channel_for(db, who.workspace_id), incident, plan, who.actor)
     db.commit()
     return {"action_id": action.id, "status": action.status, "incident_status": incident.status}
 
@@ -110,6 +111,8 @@ def execute(action_id: str, who: Responder, db: Db) -> dict[str, Any]:
         raise DomainError(409, "not_executable", f"This action is {action.status.lower().replace('_', ' ')}.")
     job = enqueue(db, who.workspace_id, "execute_action", {"action_id": action.id, "incident_id": incident.id, "actor": who.email, "role": who.role},
                   f"execute:{approval.id}")
+    if job.status == "failed" and action.status == "APPROVED":  # the target was unreachable; nothing ran
+        job.status, job.attempts, job.error, job.finished_at = "queued", 0, "", None
     if job.attempts == 0:
         record(db, who.actor, "action.execute_requested", "action", action.id, correlation_id=incident.lab_run_id or "", details={"incident": incident.id, "job": job.id})
     db.commit()
@@ -136,7 +139,7 @@ def verify_again(execution_id: str, who: Responder, db: Db) -> dict[str, Any]:
     incident, action, execution = _execution(db, who, execution_id)
     if execution.status != "EXECUTED":
         raise DomainError(409, "not_executed", "There is nothing to verify yet.")
-    checks = check_action(db, LabClient(), action)
+    checks = check_action(db, channel_for(db, who.workspace_id), action)
     passed = save(db, incident.id, "recheck", checks, execution.id)
     record(db, who.actor, "action.rechecked", "execution", execution.id, "success" if passed else "failure", details={"incident": incident.id})
     db.commit()
@@ -165,7 +168,7 @@ def request_rollback(execution_id: str, body: RollbackBody, who: Responder, db: 
 def policies(who: Reader, db: Db) -> dict[str, Any]:
     rows = [row(p) for p in db.scalars(select(Policy).where(Policy.workspace_id == who.workspace_id).order_by(Policy.version.desc()))]
     decisions = db.scalars(select(PolicyDecision).where(PolicyDecision.workspace_id == who.workspace_id).order_by(PolicyDecision.created_at.desc()).limit(25))
-    return {"active": next(p for p in rows if p["active"]), "history": rows, "catalog": [describe(s) for s in CATALOG.values()],
+    return {"active": next(p for p in rows if p["active"]), "history": rows, "catalog": [describe(CATALOG[a]) for a in actions_for(who.is_lab)],
             "decisions": [row(d) for d in decisions],
             "agents": [
                 {"name": "Investigator", "kind": "model or template", "can": ["Read this incident's evidence", "Read approved runbooks"], "cannot": ["Change state", "Approve", "Read other workspaces"]},
@@ -173,7 +176,7 @@ def policies(who: Reader, db: Db) -> dict[str, Any]:
                 {"name": "Analyst chat", "kind": "model or retrieval", "can": ["Answer with citations"], "cannot": ["Propose or run actions"]},
                 {"name": "Policy gateway", "kind": "deterministic code", "can": ["Allow, require review or deny"], "cannot": ["Read model prose"]},
                 {"name": "Executor", "kind": "deterministic code", "can": ["Run one approved, unchanged action"], "cannot": ["Choose actions", "Judge success"]},
-                {"name": "Verifier", "kind": "deterministic code", "can": ["Read lab state", "Send test requests"], "cannot": ["Change lab state", "Trust the executor's report"]},
+                {"name": "Verifier", "kind": "deterministic code", "can": ["Read the live target", "Send test requests in the lab"], "cannot": ["Change anything", "Trust the executor's report"]},
             ]}
 
 
@@ -184,7 +187,7 @@ class PolicyChange(BaseModel):
 
 @router.post("/policies", status_code=201)
 def change_policy(body: PolicyChange, who: Admin, db: Db) -> dict[str, Any]:
-    unknown = set(body.settings.enabled_actions) - set(CATALOG)
+    unknown = set(body.settings.enabled_actions) - set(actions_for(who.is_lab))
     if unknown:
         raise DomainError(422, "unknown_action", f"Not in the catalog: {', '.join(sorted(unknown))}")
     old = active_policy(db, who.workspace_id)
@@ -213,7 +216,7 @@ def simulate(body: Simulation, who: Reader, db: Db) -> dict[str, Any]:
 
 def _book(book: Runbook, version: RunbookVersion) -> dict[str, Any]:
     kinds = {"account_compromise": ["LAB_SUSPEND_TEST_ACCOUNT", "LAB_REVOKE_TEST_SESSIONS"], "config_drift": ["LAB_RESTORE_APPROVED_CONFIG"],
-             "file_tamper": ["LAB_RESTRICT_SAMPLE_FILE_ACCESS", "LAB_RESTORE_SAMPLE_FILE"]}
+             "file_tamper": ["LAB_RESTRICT_SAMPLE_FILE_ACCESS", "LAB_RESTORE_SAMPLE_FILE"], "host_file_change": ["HOST_RESTORE_FILE"]}
     return {"id": book.id, "title": book.title, "incident_type": book.incident_type, "version": version.version, "passages": version.passages,
             "source": version.source, "content_hash": version.content_hash, "actions": [describe(CATALOG[a]) for a in kinds.get(book.incident_type, [])]}
 
@@ -221,7 +224,7 @@ def _book(book: Runbook, version: RunbookVersion) -> dict[str, Any]:
 @router.get("/playbooks")
 def playbooks(who: Reader, db: Db) -> dict[str, Any]:
     rows = db.execute(select(Runbook, RunbookVersion).join(RunbookVersion, RunbookVersion.runbook_id == Runbook.id)
-                      .where(RunbookVersion.version == Runbook.active_version).order_by(Runbook.id)).all()
+                      .where(RunbookVersion.version == Runbook.active_version, Runbook.scope == ("lab" if who.is_lab else "live")).order_by(Runbook.id)).all()
     return {"items": [_book(b, v) for b, v in rows]}
 
 

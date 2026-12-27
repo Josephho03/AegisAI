@@ -19,21 +19,26 @@ from ..models import (
     Approval,
     Asset,
     Baseline,
+    HostFile,
     Identity,
     Incident,
     Policy,
     PolicyDecision,
     ResponseAction,
     ResponsePlan,
+    Sensor,
 )
-from ..plans.catalog import CATALOG
+from ..plans.catalog import CATALOG, HOST_ACTIONS, LAB_ACTIONS
 from ..util import digest, new_id, utcnow
 
 DEFAULT_POLICY: dict[str, Any] = {
-    "enabled_actions": sorted(CATALOG),
+    "enabled_actions": list(LAB_ACTIONS),
     "protected_targets": ["acct-svc-report"],
     "demo_auto_approve": False,
     "max_actions_per_plan": 4,
+}
+HOST_POLICY: dict[str, Any] = {
+    "enabled_actions": list(HOST_ACTIONS), "protected_targets": [], "demo_auto_approve": False, "max_actions_per_plan": 20,
 }
 
 
@@ -42,7 +47,7 @@ class PolicySettings(BaseModel):
     enabled_actions: list[str]
     protected_targets: list[str] = Field(max_length=50)
     demo_auto_approve: bool
-    max_actions_per_plan: int = Field(ge=1, le=6)
+    max_actions_per_plan: int = Field(ge=1, le=20)
 
 
 class ActionProposal(BaseModel):
@@ -95,7 +100,7 @@ def evaluate(db: Session, workspace_id: str, policy: Policy, proposal: ActionPro
         return deny("INVALID_PARAMETERS", "Parameters do not match what this action accepts.")
     if not step("registered_target", _target_exists(db, workspace_id, spec.target_kind, proposal),
                 f"{spec.target_kind} {proposal.target}"):
-        return deny("UNKNOWN_TARGET", f"'{proposal.target}' is not a registered lab {spec.target_kind} here.")
+        return deny("UNKNOWN_TARGET", f"'{proposal.target}' is not a registered {spec.target_kind} here.")
     if not step("enabled", proposal.action_type in policy.settings["enabled_actions"], "Policy enables this action"):
         return deny("ACTION_DISABLED", "Policy has this action switched off.")
     touched = {proposal.target, *proposal.params.values()}
@@ -105,7 +110,12 @@ def evaluate(db: Session, workspace_id: str, policy: Policy, proposal: ActionPro
     wanted = scope_entry(proposal.action_type, proposal.target, proposal.params)
     if not step("task_scope", wanted in task_scope, f"{len(task_scope)} action(s) in this incident's scope"):
         return deny("OUT_OF_SCOPE", "This incident's evidence does not support that action on that target.")
-    auto = bool(policy.settings["demo_auto_approve"])
+    if proposal.action_type in HOST_ACTIONS:
+        code, reason = _host_ready(db, proposal)
+        if not step("computer_ready", not code, reason or "Its owner allows restores and it holds the approved copy"):
+            return deny(code, reason)
+    # Auto-approval exists for lab demos. A real computer always waits for a person.
+    auto = bool(policy.settings["demo_auto_approve"]) and proposal.action_type in LAB_ACTIONS
     step("human_approval", True, "Pre-approved by demo policy" if auto else "Human approval required")
     if auto:
         return Decision("allow", "DEMO_AUTO", "Pre-approved reversible lab action (demo policy).", trace)
@@ -116,6 +126,9 @@ def _target_exists(db: Session, workspace_id: str, kind: str, proposal: ActionPr
     if kind == "identity":
         found = db.get(Identity, proposal.target)
         return found is not None and found.workspace_id == workspace_id
+    if kind == "host file":
+        f = db.get(HostFile, proposal.target)
+        return f is not None and f.workspace_id == workspace_id and f.baseline_id == proposal.params["baseline_id"]
     asset = db.scalar(select(Asset).where(
         Asset.workspace_id == workspace_id, Asset.environment == "lab",
         Asset.fixture_ids.contains([proposal.target])))
@@ -128,6 +141,18 @@ def _target_exists(db: Session, workspace_id: str, kind: str, proposal: ActionPr
         identity = db.get(Identity, proposal.params["account_id"])
         return identity is not None and identity.workspace_id == workspace_id
     return True
+
+
+def _host_ready(db: Session, proposal: ActionProposal) -> tuple[str, str]:
+    f, base = db.get(HostFile, proposal.target), db.get(Baseline, proposal.params["baseline_id"])
+    sensor = db.get(Sensor, f.sensor_id) if f else None
+    if sensor is None or sensor.revoked:
+        return "COMPUTER_REMOVED", "That computer is no longer connected."
+    if not sensor.allow_restore:
+        return "RESTORE_NOT_ALLOWED", "Restoring is off on that computer. Its owner can restart the sensor with --allow-restore."
+    if base is None or not base.details.get("restorable"):
+        return "NO_APPROVED_COPY", "That computer has no copy of the approved version."
+    return "", ""
 
 
 def record_decision(db: Session, workspace_id: str, incident_id: str | None, policy: Policy,
@@ -163,7 +188,7 @@ def authorize_execution(db: Session, incident: Incident, plan: ResponsePlan, act
     if approval.action_hash != action_hash(plan, action) or action.action_hash != approval.action_hash:
         return Decision("deny", "APPROVAL_MISMATCH", "The action changed after it was approved.")
     if live_state_hash != action.state_hash:
-        return Decision("deny", "STALE_STATE", "Lab state changed after the preview. Review it again.")
+        return Decision("deny", "STALE_STATE", "The target changed after the preview. Review it again.")
     proposal = ActionProposal(action_type=action.action_type, target=action.target, params=action.params)
     decision = evaluate(db, incident.workspace_id, policy, proposal, incident.task_scope)
     if decision.effect == "deny":

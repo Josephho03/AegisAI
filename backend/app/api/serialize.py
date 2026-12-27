@@ -23,8 +23,14 @@ def row(obj: Base, *skip: str) -> dict[str, Any]:
     return out
 
 
+def _next(incident: Incident) -> str:
+    if incident.status == "INVESTIGATING" and incident.incident_type in ("login_attack", "host_account_compromise", "repo_exposure"):
+        return "Follow the runbook, then check that it worked"
+    return NEXT_STEP[incident.status]
+
+
 def incident_row(incident: Incident, names: dict[str, str], evidence: int | None = None) -> dict[str, Any]:
-    return {**row(incident, "correlation_key"), "ref": f"INC-{incident.number:04d}", "next_step": NEXT_STEP[incident.status],
+    return {**row(incident, "correlation_key"), "ref": f"INC-{incident.number:04d}", "next_step": _next(incident),
             "assets": [{"id": a, "name": names.get(a, a)} for a in incident.asset_ids], "evidence_count": evidence}
 
 

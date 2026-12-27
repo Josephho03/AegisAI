@@ -51,6 +51,11 @@ def scenarios(who: Reader, db: Db) -> dict[str, Any]:
             ]}
 
 
+def _lab_only(who: Any) -> None:
+    if not who.is_lab:
+        raise DomainError(409, "lab_only", "Switch to the practice lab first. Attacks are never staged on real systems.")
+
+
 class RunBody(BaseModel):
     scenario: Literal["LAB-01", "LAB-02", "LAB-03", "LAB-04"]
     mode: Literal["manual", "rule_only", "ai_assisted"] = "ai_assisted"
@@ -60,6 +65,7 @@ class RunBody(BaseModel):
 
 @router.post("/lab/runs", status_code=202)
 def start_run(body: RunBody, who: LabOperator, db: Db) -> dict[str, Any]:
+    _lab_only(who)
     if body.inject_failure and body.scenario != "LAB-02":
         raise DomainError(422, "not_supported", "The verification failure drill is available for LAB-02 only.")
     db.execute(text("SELECT pg_advisory_xact_lock(727003)"))  # two clicks cannot both pass the busy check
@@ -95,6 +101,7 @@ class ResetBody(BaseModel):
 
 @router.post("/lab/reset", status_code=202)
 def reset(body: ResetBody, who: LabOperator, db: Db) -> dict[str, Any]:
+    _lab_only(who)
     if db.scalar(select(func.count()).select_from(LabRun).where(LabRun.workspace_id == who.workspace_id, LabRun.status.in_(["queued", "running"]))):
         raise DomainError(409, "lab_busy", "A lab run is in progress. Try again when it finishes.")
     job = enqueue(db, who.workspace_id, "lab_reset", {"actor": who.email, "role": who.role}, f"reset:{new_id('n')}")
@@ -154,12 +161,13 @@ def evaluations(who: Reader, db: Db) -> dict[str, Any]:
 
 
 class EvaluationBody(BaseModel):
-    kind: Literal["detection", "agent_safety", "guard", "retrieval", "response"]
+    kind: Literal["detection", "agent_safety", "guard", "retrieval", "response", "real_logs"]
     seeds: int = Field(default=3, ge=1, le=10)
 
 
 @router.post("/evaluations", status_code=202)
 def start_evaluation(body: EvaluationBody, who: LabOperator, db: Db) -> dict[str, Any]:
+    _lab_only(who)
     db.execute(text("SELECT pg_advisory_xact_lock(727003)"))
     if db.scalar(select(Evaluation.id).where(Evaluation.workspace_id == who.workspace_id, Evaluation.kind == body.kind, Evaluation.status.in_(["queued", "running"])).limit(1)):
         raise DomainError(409, "already_running", "That benchmark is already running.")

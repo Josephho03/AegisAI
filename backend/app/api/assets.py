@@ -112,8 +112,8 @@ class Batch(BaseModel):
 @router.post("/events", status_code=202)
 def post_events(body: Batch, who: Ingestor, db: Db) -> dict[str, Any]:
     from ..incidents.orchestrator import process_events
-    if any(e.lab_run_id for e in body.events) or any(e.source_type == "observed_lab" for e in body.events):
-        raise DomainError(422, "reserved_provenance", "Only the lab collector may claim lab-run or observed_lab provenance.")
+    if any(e.lab_run_id for e in body.events) or any(e.source_type.startswith("observed_") for e in body.events):
+        raise DomainError(422, "reserved_provenance", "Only the lab, a sensor or the GitHub check may claim observed data.")
     added, duplicates, incidents = process_events(db, who.workspace_id, body.events, "manual")
     record(db, who.actor, "events.ingested", "workspace", who.workspace_id, details={"added": added, "duplicates": duplicates})
     db.commit()

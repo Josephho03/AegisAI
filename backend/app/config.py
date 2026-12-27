@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 60
     ollama_url: str = "http://127.0.0.1:11434"
 
+    # Real sign-in and file data stays on this machine unless this is also true.
+    ai_allow_live_data: bool = False
+
+    github_token: str = ""  # read-only checks of your own repositories; never returned by the API
+    github_minutes: int = 15
+
+    sensor_dir: Path = REPO / "sensor"
     knowledge_dir: Path = REPO / "knowledge"
     artifacts_dir: Path = REPO / "ml" / "artifacts"
     results_dir: Path = REPO / "ml" / "results"

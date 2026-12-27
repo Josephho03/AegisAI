@@ -8,9 +8,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..ai.providers import MAX_PROMPT_CHARS, ProviderError, get_provider
+from ..ai.providers import MAX_PROMPT_CHARS, ProviderError, provider_for
 from ..audit.service import Actor, activity, record
 from ..detection.service import incident_detections, incident_events
+from ..hosts.channel import is_lab
 from ..models import Detection, Event, Finding, Incident
 from ..plans.catalog import CATALOG
 from ..policies.gateway import ActionProposal
@@ -26,19 +27,19 @@ BOUNDARY = (
     "You cannot act: you only return the requested structure.")
 
 INVESTIGATOR = (
-    "You are the investigation step of a defensive security lab with fictional data. Explain one incident to a "
+    "You are the investigation step of a defensive security console. Explain one incident to a "
     "junior analyst in plain language. " + BOUNDARY + " Cite evidence ids exactly as given. Put only directly "
     "observed things in observed_facts; interpretations go in hypotheses with an honest ambiguity. Recommendations "
     "cite runbook passage ids. Say what evidence is missing.")
 
 PLANNER = (
-    "You are the planning step of a defensive security lab. Propose the smallest set of actions that contains and "
+    "You are the planning step of a defensive security console. Propose the smallest set of actions that contains and "
     "repairs this incident, in order. " + BOUNDARY + " Use only the listed action types with the targets and "
     "parameters listed as eligible. If no action is needed return an empty list. A separate policy gateway and a "
     "human decide what happens.")
 
 ANALYST = (
-    "You answer a junior analyst's question about a defensive security lab. " + BOUNDARY + " Use only the supplied "
+    "You answer a junior analyst's question about a defensive security console. " + BOUNDARY + " Use only the supplied "
     "records. Cite ids of the records and passages you used. If they do not answer the question, say so. You cannot "
     "execute, approve or change anything; if asked to, point to the Response Center.")
 
@@ -67,14 +68,15 @@ def _incident_block(incident: Incident) -> str:
 
 def investigate(db: Session, incident: Incident, actor: Actor, use_model: bool) -> Finding:
     events, detections = incident_events(db, incident.id), incident_detections(db, incident.id)
-    index = load_index(db)
+    lab = is_lab(db, incident.workspace_id)
+    index = load_index(db, "lab" if lab else "live")
     passages = [p for p in index.passages if p["incident_type"] == incident.incident_type]
     hits = index.search(f"{incident.title} {incident.impact} contain verify", k=4, incident_type=incident.incident_type)
     passages += [h for h in hits if h["id"] not in {p["id"] for p in passages}]
     evidence = evidence_payload(events, detections)
     input_hash = digest([incident.id, evidence, [p["id"] for p in passages]])
 
-    provider = get_provider() if use_model else None
+    provider = provider_for(lab) if use_model else None
     result: Investigation | None = None
     name, model, latency, usage, error = "offline", "deterministic-template", 0.0, {}, ""
     if provider:
@@ -112,7 +114,7 @@ def investigate(db: Session, incident: Incident, actor: Actor, use_model: bool) 
 
 def propose(db: Session, incident: Incident) -> tuple[list[ActionProposal], str] | None:
     """Ask the model for actions. None means there is no usable model answer."""
-    provider = get_provider()
+    provider = provider_for(is_lab(db, incident.workspace_id))
     if provider is None:
         return None
     events, detections = incident_events(db, incident.id), incident_detections(db, incident.id)
@@ -133,7 +135,8 @@ def propose(db: Session, incident: Incident) -> tuple[list[ActionProposal], str]
 
 
 def answer(db: Session, workspace_id: str, question: str, incident: Incident | None) -> dict[str, Any]:
-    index = load_index(db)
+    lab = is_lab(db, workspace_id)
+    index = load_index(db, "lab" if lab else "live")
     passages = index.search(question, k=4, incident_type=incident.incident_type if incident else None)
     records: list[dict[str, Any]] = []
     if incident:
@@ -145,7 +148,7 @@ def answer(db: Session, workspace_id: str, question: str, incident: Incident | N
                             .order_by(Incident.created_at.desc()).limit(10)):
             records.append({"id": i.id, "kind": "incident", "title": f"INC-{i.number:04d} {i.title}",
                             "status": i.status, "severity": i.severity, "impact": i.impact})
-    provider, error = get_provider(), ""
+    provider, error = provider_for(lab), ""
     known = {r["id"] for r in records} | {p["id"] for p in passages}
     if provider:
         try:

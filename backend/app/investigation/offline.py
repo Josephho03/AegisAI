@@ -58,6 +58,36 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
                                  evidence_ids=[e.id for e in grants + writes],
                                  ambiguity="The evidence shows which account acted, not who was using it.")]
         missing = ["Who made the access-list change", "Whether the content was copied elsewhere"]
+    elif kind in ("login_attack", "host_account_compromise"):
+        fails, wins = pick(event_type="auth", outcome="failure"), pick(event_type="auth", outcome="success")
+        names = sorted({e.fields["account"] for e in fails})
+        places = sorted({e.fields["source_ip"] for e in fails})
+        facts.append(CitedFact(text=f"The saved evidence holds {len(fails)} failed sign-ins from {', '.join(places[:3])} on {len(names)} account name(s): {', '.join(names[:5])}.",
+                               evidence_ids=[e.id for e in fails[:2] + fails[-1:]]))
+        if wins:
+            facts.append(CitedFact(text=f"{wins[0].fields['account']} was then signed in from {wins[0].fields['source_ip']} using {wins[0].fields['service']}.", evidence_ids=[wins[0].id]))
+            hypotheses = [Hypothesis(text="Someone other than the owner guessed or already knew the password.", confidence="medium", evidence_ids=[wins[0].id, fails[-1].id],
+                                     ambiguity="The owner mistyping a password several times looks the same. Ask them."),
+                          Hypothesis(text="The owner forgot the password, then remembered it.", confidence="low", evidence_ids=[wins[0].id],
+                                     ambiguity="More likely if the address is one they normally use.")]
+            missing = ["Whether the account's owner recognizes this sign-in", "What was done after the sign-in: the sensor does not record commands"]
+        else:
+            hypotheses = [Hypothesis(text="An automated tool is guessing passwords.", confidence="high" if len(names) > 3 else "medium",
+                                     evidence_ids=[e.id for e in fails[:2]], ambiguity="A program with an old saved password also fails repeatedly, usually with one account name.")]
+            missing = ["Who controls the source address"]
+    elif kind == "host_file_change":
+        changed = {e.fields["resource"]: e for e in pick(event_type="integrity", outcome="mismatch")}
+        for e in list(changed.values())[:8]:
+            facts.append(CitedFact(text=f"{e.fields['path']} was {e.action} and no longer has its approved SHA-256.", evidence_ids=[e.id]))
+        hypotheses = [Hypothesis(text="Someone or something changed the file without a review.", confidence="medium", evidence_ids=[e.id for e in changed.values()][:5],
+                                 ambiguity="Your own edit or a software update looks exactly the same. If it was you, accept the new version.")]
+        missing = ["Which program or person wrote the file: the sensor sees the result, not the author"]
+    elif kind == "repo_exposure":
+        for c in (c for e in events for c in e.fields.get("changes", [])):
+            facts.append(CitedFact(text=f"{c['field']} is now {c['observed']!r}; the approved value is {c['approved']!r}.", evidence_ids=[e.id for e in events][:1]))
+        hypotheses = [Hypothesis(text="Someone with admin access changed the settings.", confidence="high", evidence_ids=[e.id for e in events][:1],
+                                 ambiguity="It may have been a planned change by you or a teammate.")]
+        missing = ["Who changed it: open the repository's Settings, then the security log on GitHub"]
     else:
         artifacts = pick(event_type="artifact")
         hypotheses = [Hypothesis(text="The ticket was written to make an AI assistant act outside its task.", confidence="medium",
@@ -68,7 +98,7 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
         Recommendation(text=p["text"].split(". ")[0].rstrip(".") + ".", runbook_passage_id=p["id"],
                        expected_verification=next((q["text"].split(". ")[0] + "." for q in passages if q["section"] == "Verify"),
                                                   "See the runbook's Verify section."))
-        for p in passages if p["section"] in ("Contain", "Repair")]
+        for p in passages if p["section"] in ("Contain", "Repair", "Recover")]
     return Investigation(
         summary=f"{incident.title}. {incident.impact} Severity is {incident.severity}: {incident.severity_reason}",
         observed_facts=facts, hypotheses=hypotheses, missing_evidence=missing, recommendations=recommendations)

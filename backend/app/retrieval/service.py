@@ -65,7 +65,7 @@ def sync_runbooks(db: Session, folder: Path) -> int:
         book = db.get(Runbook, doc["id"])
         if book is None:
             book = Runbook(id=doc["id"], title=doc["title"], incident_type=doc["incident_type"],
-                           scope="lab", active_version=doc["version"])
+                           scope=doc.get("scope", "lab"), active_version=doc["version"])
             db.add(book)
             db.flush()
         existing = db.scalar(select(RunbookVersion).where(

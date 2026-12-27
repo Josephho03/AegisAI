@@ -33,7 +33,7 @@ ACTIVE = tuple(s for s in STATUSES if s not in CLOSED)
 NEXT_STEP = {
     "NEW": "Triage the incident", "TRIAGED": "Start the investigation",
     "INVESTIGATING": "Choose or generate a response plan", "PLAN_READY": "Review the plan",
-    "AWAITING_APPROVAL": "Approve or reject each action", "EXECUTING": "Wait for the lab action",
+    "AWAITING_APPROVAL": "Approve or reject each action", "EXECUTING": "Wait for the change to run",
     "VERIFYING": "Wait for independent checks", "RESOLVED": "Nothing: recovery is verified",
     "DISMISSED": "None: dismissed with a reason", "CONTAINED": "Reopen to finish recovery",
     "FAILED": "Review the failure, then reopen", "ROLLBACK_PENDING": "Review and run the rollback",

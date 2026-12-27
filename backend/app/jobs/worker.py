@@ -5,15 +5,19 @@ import signal
 import time
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..audit.service import Actor
+from ..config import get_settings
+from ..connectors import github
 from ..db import session_factory
+from ..hosts.service import refresh_health
 from ..incidents import orchestrator
-from ..models import Incident, Job, LabRun
+from ..models import Asset, Incident, Job, LabRun, Sensor
 from ..recovery.service import RETRYABLE, execute_action, rollback, verify_containment
 from ..util import DomainError
-from .queue import claim, finish
+from .queue import claim, enqueue, finish
 
 log = logging.getLogger("aegis.worker")
 
@@ -37,6 +41,19 @@ def handle(db: Session, job: Job) -> None:
         execute_action(db, job.workspace_id, p["action_id"], actor.name)
     elif job.kind == "rollback":
         rollback(db, job.workspace_id, p["execution_id"], actor.name, p["reason"])
+    elif job.kind == "confirm":
+        from ..hosts.confirm import confirm
+        incident = db.get(Incident, p["incident_id"])
+        if incident:
+            confirm(db, incident, actor, p["reason"])
+    elif job.kind == "github_check":
+        asset = db.get(Asset, p["asset_id"])
+        if asset:
+            try:
+                orchestrator.process_live(db, job.workspace_id, github.check(db, asset))
+            except DomainError as err:
+                log.warning("GitHub check: %s", err.message)  # shown on the asset; the next round tries again
+            db.commit()
     elif job.kind == "evaluation":
         from ..evaluation.service import run_evaluation
         run_evaluation(db, p["evaluation_id"])
@@ -70,6 +87,16 @@ def run_once() -> bool:
     return True
 
 
+def tick(db: Session) -> None:
+    """Work that nobody has to ask for: repository checks, and noticing that a computer went quiet."""
+    slot = int(time.time() // (max(5, get_settings().github_minutes) * 60))
+    for asset in db.scalars(select(Asset).where(Asset.environment == "github")):
+        enqueue(db, asset.workspace_id, "github_check", {"asset_id": asset.id}, f"github:{asset.id}:{slot}")
+    for sensor in db.scalars(select(Sensor).where(Sensor.key_hash.is_not(None))):
+        refresh_health(db, sensor)
+    db.commit()
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     running = True
@@ -81,8 +108,13 @@ def main() -> None:
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     log.info("worker ready")
+    next_tick = 0.0
     while running:
         try:
+            if time.monotonic() > next_tick:
+                next_tick = time.monotonic() + 30
+                with session_factory()() as db:
+                    tick(db)
             if not run_once():
                 time.sleep(0.4)
         except Exception:  # database restart: keep trying, the queue is durable
