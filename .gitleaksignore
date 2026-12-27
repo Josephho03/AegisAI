@@ -1,0 +1,2 @@
+# The example key printed in RFC 6238, once written out in a test. It protects nothing.
+38e6a4188cb701f589a879d6ac97bc8d7aae65f2:backend/tests/test_company.py:generic-api-key:31

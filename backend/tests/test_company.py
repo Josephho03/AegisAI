@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import time
 
 import httpx
@@ -28,7 +29,7 @@ def sign_in(email, password=PASSWORD, code=""):
 
 def test_codes_match_the_published_standard():
     # RFC 6238, appendix B, SHA-1: the last six digits of the listed eight-digit codes.
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    secret = base64.b32encode(b"12345678901234567890").decode()  # the example key printed in the standard
     for at, want in ((59, "287082"), (1111111109, "081804"), (1234567890, "005924"), (20000000000, "353130")):
         assert totp.code_at(secret, at // 30) == want
 
