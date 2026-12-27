@@ -1,0 +1,36 @@
+{
+  "id": "evl_2294bef758ca4ba7a4f0",
+  "kind": "retrieval",
+  "finished_at": "2026-12-27 12:29:58.709993+00:00",
+  "config": {},
+  "results": {
+    "methods": {
+      "lexical": {
+        "hit_at_1": 0.667,
+        "hit_at_3": 0.81,
+        "mrr": 0.753
+      },
+      "vector": {
+        "hit_at_1": 0.714,
+        "hit_at_3": 0.952,
+        "mrr": 0.833
+      },
+      "hybrid": {
+        "hit_at_1": 0.619,
+        "hit_at_3": 0.952,
+        "mrr": 0.77
+      }
+    },
+    "questions": 21,
+    "passages": 25,
+    "misses": [
+      {
+        "method": "hybrid",
+        "question": "How do I show an injected request had no effect?",
+        "expected": "RB-04@1#verify",
+        "rank": 0
+      }
+    ],
+    "limitations": "Questions and passages were written by the same author, which flatters every method."
+  }
+}

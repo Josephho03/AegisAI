@@ -1,0 +1,93 @@
+name: aegis-ai
+
+x-backend: &backend
+  build: { context: ., dockerfile: backend/Dockerfile }
+  image: aegis-backend
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes: ["ml:/srv/ml"]
+
+x-env: &env
+  AEGIS_DATABASE_URL: postgresql+psycopg://aegis:${POSTGRES_PASSWORD:?run make setup}@postgres:5432/aegis
+  AEGIS_LAB_URL: http://lab:9000
+  AEGIS_LAB_READ_TOKEN: ${LAB_READ_TOKEN:?run make setup}
+  AEGIS_DEMO_MODE: ${AEGIS_DEMO_MODE:-false}
+  AEGIS_DEMO_PASSWORD: ${AEGIS_DEMO_PASSWORD:-}
+  AEGIS_ALLOWED_ORIGINS: http://localhost:${WEB_PORT:-8080},http://127.0.0.1:${WEB_PORT:-8080}
+  AEGIS_AI_PROVIDER: ${AEGIS_AI_PROVIDER:-offline}
+  AEGIS_AI_MODEL: ${AEGIS_AI_MODEL:-}
+  AEGIS_AI_ALLOW_EXTERNAL: ${AEGIS_AI_ALLOW_EXTERNAL:-false}
+  AEGIS_OLLAMA_URL: ${AEGIS_OLLAMA_URL:-http://host.docker.internal:11434}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+# Only the worker can change the lab. The API process never receives these two tokens.
+x-worker-env: &worker-env
+  <<: *env
+  AEGIS_LAB_EXECUTE_TOKEN: ${LAB_EXECUTE_TOKEN:?run make setup}
+  AEGIS_LAB_SCENARIO_TOKEN: ${LAB_SCENARIO_TOKEN:?run make setup}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: aegis, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run make setup}", POSTGRES_DB: aegis }
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U aegis -d aegis"], interval: 3s, timeout: 3s, retries: 20 }
+
+  lab:
+    build: ./lab
+    image: aegis-lab
+    environment: { LAB_READ_TOKEN: "${LAB_READ_TOKEN:?run make setup}", LAB_EXECUTE_TOKEN: "${LAB_EXECUTE_TOKEN:?run make setup}", LAB_SCENARIO_TOKEN: "${LAB_SCENARIO_TOKEN:?run make setup}", LAB_DATA_DIR: /data }
+    volumes: ["labdata:/data"]
+    networks: [lab]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+
+  migrate:
+    <<: *backend
+    environment: *worker-env
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+    networks: [data, lab]
+    depends_on: { postgres: { condition: service_healthy }, lab: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    <<: *backend
+    environment: *env
+    networks: [data, lab, web]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/api/health')"], interval: 5s, timeout: 3s, retries: 20 }
+
+  worker:
+    <<: *backend
+    environment: *worker-env
+    command: ["python", "-m", "app.jobs.worker"]
+    networks: [data, lab, web]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: aegis-frontend
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    networks: [web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: { api: { condition: service_healthy } }
+
+networks:
+  data: { internal: true }
+  lab: { internal: true } # the lab has no route to the internet or to your machine
+  web: {}
+
+volumes: { pgdata: {}, labdata: {}, ml: {} }

@@ -1,0 +1,544 @@
+{
+  "id": "evl_17b2de5914c44830a72a",
+  "kind": "detection",
+  "finished_at": "2026-12-27 12:29:57.585455+00:00",
+  "config": {},
+  "results": {
+    "methods": {
+      "rules": {
+        "label": "Rules only",
+        "note": "No score, so PR-AUC does not apply",
+        "ms_per_window": 0.0013,
+        "tp": 53,
+        "fp": 31,
+        "fn": 52,
+        "tn": 1964,
+        "precision": 0.631,
+        "recall": 0.5048,
+        "f1": 0.5608,
+        "fpr": 0.0155,
+        "pr_auc": null,
+        "recall_by_kind": {
+          "credential_burst": 1.0,
+          "document_harvest": 0.679,
+          "document_tamper": 0.0,
+          "low_and_slow": 0.0
+        }
+      },
+      "isolation_forest": {
+        "label": "Isolation Forest",
+        "note": "Trained on nominal windows only",
+        "ms_per_window": 0.0225,
+        "tp": 94,
+        "fp": 71,
+        "fn": 11,
+        "tn": 1924,
+        "precision": 0.5697,
+        "recall": 0.8952,
+        "f1": 0.6963,
+        "fpr": 0.0356,
+        "pr_auc": 0.851,
+        "recall_by_kind": {
+          "credential_burst": 1.0,
+          "document_harvest": 0.964,
+          "document_tamper": 0.667,
+          "low_and_slow": 0.895
+        }
+      },
+      "combined": {
+        "label": "Rules or Isolation Forest",
+        "note": "What the live pipeline does",
+        "ms_per_window": 0.0225,
+        "tp": 94,
+        "fp": 87,
+        "fn": 11,
+        "tn": 1908,
+        "precision": 0.5193,
+        "recall": 0.8952,
+        "f1": 0.6573,
+        "fpr": 0.0436,
+        "pr_auc": null,
+        "recall_by_kind": {
+          "credential_burst": 1.0,
+          "document_harvest": 0.964,
+          "document_tamper": 0.667,
+          "low_and_slow": 0.895
+        }
+      },
+      "logistic": {
+        "label": "Logistic regression",
+        "note": "Supervised: needs labeled attacks, which a new site rarely has",
+        "ms_per_window": 0.0003,
+        "tp": 92,
+        "fp": 3,
+        "fn": 13,
+        "tn": 1992,
+        "precision": 0.9684,
+        "recall": 0.8762,
+        "f1": 0.92,
+        "fpr": 0.0015,
+        "pr_auc": 0.9423,
+        "recall_by_kind": {
+          "credential_burst": 1.0,
+          "document_harvest": 0.786,
+          "document_tamper": 0.833,
+          "low_and_slow": 0.842
+        }
+      },
+      "boosting": {
+        "label": "Gradient-boosted trees",
+        "note": "Supervised: needs labeled attacks, which a new site rarely has",
+        "ms_per_window": 0.0021,
+        "tp": 98,
+        "fp": 1,
+        "fn": 7,
+        "tn": 1994,
+        "precision": 0.9899,
+        "recall": 0.9333,
+        "f1": 0.9608,
+        "fpr": 0.0005,
+        "pr_auc": 0.9874,
+        "recall_by_kind": {
+          "credential_burst": 1.0,
+          "document_harvest": 0.821,
+          "document_tamper": 0.958,
+          "low_and_slow": 0.947
+        }
+      }
+    },
+    "pr_curve": [
+      {
+        "recall": 1.0,
+        "precision": 0.05
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0516
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0531
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0547
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.056
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0571
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0586
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0599
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0612
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.063
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0648
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0665
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0681
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0699
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0714
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0732
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0751
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0767
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0787
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0806
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0828
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0857
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0885
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0908
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0933
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0964
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.0994
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1025
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1067
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1102
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1151
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1201
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1251
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1304
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1358
+      },
+      {
+        "recall": 1.0,
+        "precision": 0.1429
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.1475
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.1543
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.1617
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.1702
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.179
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.1887
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.2008
+      },
+      {
+        "recall": 0.9905,
+        "precision": 0.2158
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.2284
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.2447
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.2634
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.2861
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.3121
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.3456
+      },
+      {
+        "recall": 0.981,
+        "precision": 0.3829
+      },
+      {
+        "recall": 0.9714,
+        "precision": 0.4268
+      },
+      {
+        "recall": 0.9524,
+        "precision": 0.4785
+      },
+      {
+        "recall": 0.9238,
+        "precision": 0.5419
+      },
+      {
+        "recall": 0.8762,
+        "precision": 0.6174
+      },
+      {
+        "recall": 0.8,
+        "precision": 0.7
+      },
+      {
+        "recall": 0.6952,
+        "precision": 0.8111
+      },
+      {
+        "recall": 0.5238,
+        "precision": 0.9167
+      },
+      {
+        "recall": 0.2857,
+        "precision": 1.0
+      },
+      {
+        "recall": 0.0,
+        "precision": 1.0
+      }
+    ],
+    "base_rate": 0.05,
+    "threshold": 0.6124,
+    "errors": [
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 8.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.89,
+          "reads": 2.0,
+          "distinct_resources": 2.0,
+          "unknown_device_ratio": 0.22,
+          "log_minutes_since_prior": 6.87
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 5.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.83,
+          "log_minutes_since_prior": 7.03
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 9.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.9,
+          "unknown_device_ratio": 0.2,
+          "log_minutes_since_prior": 5.11
+        }
+      },
+      {
+        "kind": "month_end",
+        "truth": "benign",
+        "features": {
+          "login_successes": 1.0,
+          "reads": 16.0,
+          "denied": 2.0,
+          "distinct_resources": 8.0,
+          "log_minutes_since_prior": 3.8
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 9.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.9,
+          "reads": 3.0,
+          "distinct_resources": 2.0,
+          "unknown_device_ratio": 0.1,
+          "log_minutes_since_prior": 4.11
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 9.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.9,
+          "reads": 1.0,
+          "distinct_resources": 1.0,
+          "unknown_device_ratio": 0.1,
+          "log_minutes_since_prior": 4.08
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 9.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.9,
+          "reads": 3.0,
+          "distinct_resources": 2.0,
+          "log_minutes_since_prior": 3.4
+        }
+      },
+      {
+        "kind": "new_laptop",
+        "truth": "benign",
+        "features": {
+          "login_failures": 2.0,
+          "login_successes": 2.0,
+          "failure_ratio": 0.5,
+          "reads": 5.0,
+          "distinct_resources": 2.0,
+          "unknown_device_ratio": 1.0,
+          "log_minutes_since_prior": 3.81
+        }
+      },
+      {
+        "kind": "new_laptop",
+        "truth": "benign",
+        "features": {
+          "login_failures": 1.0,
+          "login_successes": 2.0,
+          "failure_ratio": 0.33,
+          "reads": 1.0,
+          "distinct_resources": 1.0,
+          "unknown_device_ratio": 1.0,
+          "log_minutes_since_prior": 4.8
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 8.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.89,
+          "unknown_device_ratio": 0.33,
+          "log_minutes_since_prior": 3.81
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 9.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.9,
+          "reads": 1.0,
+          "distinct_resources": 1.0,
+          "unknown_device_ratio": 0.3,
+          "log_minutes_since_prior": 5.01
+        }
+      },
+      {
+        "kind": "forgot_password",
+        "truth": "benign",
+        "features": {
+          "login_failures": 5.0,
+          "login_successes": 1.0,
+          "failure_ratio": 0.83,
+          "unknown_device_ratio": 0.17,
+          "log_minutes_since_prior": 3.41
+        }
+      }
+    ],
+    "false_positives_by_kind": {
+      "approved_bulk_edit": 4,
+      "forgot_password": 39,
+      "month_end": 19,
+      "new_laptop": 23,
+      "ordinary": 2
+    },
+    "repeat_seeds": {
+      "precision": {
+        "mean": 0.5439,
+        "sd": 0.0649
+      },
+      "recall": {
+        "mean": 0.8825,
+        "sd": 0.0255
+      },
+      "f1": {
+        "mean": 0.6714,
+        "sd": 0.0542
+      },
+      "fpr": {
+        "mean": 0.0396,
+        "sd": 0.0085
+      }
+    },
+    "model_version": "if-2-7",
+    "data": {
+      "origin": "synthetic, generated by app/detection/dataset.py",
+      "split_unit": "simulated day",
+      "train": {
+        "windows": 3360,
+        "abnormal": 161
+      },
+      "validation": {
+        "windows": 1260,
+        "abnormal": 80
+      },
+      "test": {
+        "windows": 2100,
+        "abnormal": 105
+      },
+      "fitted_on": "3199 nominal training windows only"
+    },
+    "limitations": "Synthetic data written by this project's author. It shows the method works end to end, not how it would perform on real users."
+  }
+}

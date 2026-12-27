@@ -1,0 +1,12 @@
+:root {
+  color-scheme: dark;
+  --background: #0b1018; --sidebar: #0f1621; --surface: #121d2a; --surface-raised: #182638; --surface-subtle: #101b29;
+  --border: #29394c; --border-strong: #3c516a;
+  --text: #eef3f8; --text-2: #a9b7c8; --text-3: #8c9cb1;
+  --accent: #39d8c2; --accent-ink: #06211d; --blue: #7ba9ff;
+  --critical: #ff6a7b; --warning: #f4b76b; --success: #4ad5a2; --info: #79afff;
+  --chart-1: #338ced; --chart-2: #e76624; --chart-3: #00a888; --grid: #223144;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r-card: 10px; --r-control: 7px;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}

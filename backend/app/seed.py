@@ -120,14 +120,11 @@ def _background(db: Session) -> None:
         for e in w.events:
             if e.timestamp >= now - timedelta(minutes=15):
                 continue
-            fields = dict(e.fields)
-            if "resource" in fields:
-                fields["resource"] = "doc-handbook"
             items.append(EventIn(
                 source="background-generator", source_event_id=f"bg-{len(items):05d}-{rng.getrandbits(32):08x}",
                 source_type="synthetic", timestamp=e.timestamp, identity_id=people[e.identity], event_type=e.event_type,  # type: ignore[arg-type]
                 asset_id="asset-identity" if e.event_type == "auth" else "asset-documents", action=e.action,
-                outcome=e.outcome, fields=fields))  # type: ignore[arg-type]
+                outcome=e.outcome, fields=dict(e.fields)))  # type: ignore[arg-type]
     ingest(db, WORKSPACE, items)
     db.query(Event).filter(Event.source == "background-generator").update({"received_at": Event.timestamp})
 

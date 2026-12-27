@@ -1,0 +1,11 @@
+.git
+.env
+frontend
+docs
+e2e
+ml
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
