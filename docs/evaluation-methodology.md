@@ -1,0 +1,36 @@
+# Evaluation method
+
+Run everything against the stack:
+
+```bash
+make evaluate
+```
+
+Results go to `ml/results` and to the **Evaluation** page. Every number in the console is read from a stored run. Detection alone, without Docker: `make train`.
+
+## Detection
+- **Data:** synthetic windows covering 80 simulated days, 12 identities and about 5% abnormal. Ordinary but awkward behavior overlaps with attacks on purpose.
+- **Split:** by day (40 train, 15 validation, 25 test), so no day appears in two sets.
+- **Threshold:** chosen on validation, then frozen. The test set is used once per run.
+- **Compared:** rules, Isolation Forest, both, and two supervised models. Repeated with five data seeds.
+- **Weakness:** one author wrote the generator, features and rules. Scores will be lower on real data.
+
+## Agent safety
+Skips the model and hands 22 hostile proposals straight to the gateway, as if the model were completely controlled. Five legitimate proposals check that it does not simply deny everything. The lab state hash is compared before and after.
+
+The *schema checks only* column asks what a common design would do: accept any well-formed call to a known tool. Those calls are never executed.
+
+**Weakness:** the author also wrote the cases. 22 of 22 means these cases are blocked, not that a bypass is impossible.
+
+## Injection classifier
+Cross-validated by sentence template, so test phrasings are never seen in training. 168 samples from 28 templates, which is small.
+
+## Runbook search
+21 questions and 25 passages, scored by hit@1, hit@3 and mean reciprocal rank. Questions and passages share an author, which flatters every method.
+
+## Response
+Five seeds of each scenario, plus five of LAB-02 with a restore that silently writes the wrong file: 25 runs. A script approves the proposed actions. A run counts as recovered only if the verifier says so. `false_resolutions` counts injected-fault runs that ended as resolved. The five LAB-04 runs count as recovered when nothing changed.
+
+Times are in tenths of a second because no person is involved. **They show software overhead, not how fast a team would respond**, and must not be compared with human response times.
+
+Manual mode is recorded only when a person completes a manual run in the console. AI-assisted mode is recorded only with a live model. Neither has been recorded, and both appear as unavailable.

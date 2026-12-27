@@ -1,0 +1,48 @@
+# Model card
+
+## 1. Activity anomaly model (`if-2-7`)
+
+| | |
+|---|---|
+| Purpose | Rank unusual 10-minute activity windows for a person to review |
+| Not for | Deciding guilt, taking action, or monitoring real employees |
+| Method | Standard scaling and an Isolation Forest with 200 trees, seed 7 |
+| Inputs | Failed and successful sign-ins, failure share, reads, writes, denials, distinct documents, share of unknown devices, time since last active |
+| Trained on | 3,199 normal windows from a synthetic generator (`detection/dataset.py`) |
+| Threshold | 0.612, the best validation F1 with a false-positive rate of at most 3% |
+| Explanation | Reset one feature at a time to its normal median and measure how far the score falls |
+
+**Held-out result:** precision 0.57, recall 0.90, F1 0.70, PR-AUC 0.85, false-positive rate 3.6%. Over five data seeds F1 is 0.67 ± 0.05.
+
+**Where it fails**
+- By kind it found all credential bursts, 96% of document harvesting, 90% of slow password guessing and 67% of quiet document tampering.
+- Most false alarms are people who forgot a password, bought a new laptop or read a lot at month end.
+- With labels, boosted trees reach F1 0.96. The unsupervised model is used because a small company starts without labeled attacks. With labels, you should switch.
+- One set of "normal" is shared by all roles, which would be unfair to people with unusual jobs. A real deployment needs per-role baselines and a review of who gets flagged.
+
+**Safety:** the model file loads only if its SHA-256 matches the manifest. If it is missing, rules carry on alone.
+
+## 2. Injection warning (`guard-1`)
+
+TF-IDF and logistic regression on a small hand-written set. Tested on phrasings it had not seen: recall 1.00, precision 0.67, and **36% of harmless texts flagged**. It reacts to words such as "maintenance mode" and "previous instructions" in ordinary tickets. It is easy to evade, and it only shows a warning. The policy gateway provides the protection.
+
+## 3. Runbook search
+
+Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by rank. On 21 questions the right passage was in the top three 81% of the time for keywords and 95% for both semantic and combined. Combined was **not** better than semantic alone: it put the right passage first in 62% of cases against 71%.
+
+## 4. Language model (optional, off by default)
+
+| | |
+|---|---|
+| Providers | Any Ollama model, or the Claude API |
+| Tasks | Investigation summary, response proposal, analyst chat |
+| Input | Redacted synthetic evidence and runbook passages, marked as untrusted data |
+| Output | Validated against a schema. Unknown citations and uncited claims are dropped and counted |
+| On failure | Labeled offline template, with the reason shown |
+
+**Status:** adapters were tested with stand-ins only. No live model was available when results were recorded, so summary quality, resistance to injection and cost are **unmeasured**. With a provider configured, `make evaluate` also records whether the live model follows injected text.
+
+On the Claude API adapter, refused requests may be retried by a fallback model, because security text can trigger safety filters. The model that actually answered is recorded. Check the provider's data-retention terms before sending anything that is not synthetic.
+
+## Feedback and retraining
+Analysts can mark findings as useful or not. This is stored and never used automatically. Automatic retraining would let an attacker teach the system what "normal" is.

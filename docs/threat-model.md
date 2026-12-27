@@ -1,0 +1,43 @@
+# Threat model
+
+## What is protected
+Lab files, accounts and access lists; the right to approve; the truth of "resolved"; the audit log; provider keys.
+
+## Trust boundaries
+1. **Browser to API.** Everything from the browser is untrusted.
+2. **Events, tickets and runbooks to AI.** Always data, never instructions.
+3. **AI to control plane.** Assumed hostile. A model's output is an untrusted request.
+4. **Worker to lab.** Separate tokens for read, execute and scenario.
+5. **Containers to host.** No published ports except the console on loopback.
+
+## Threats and controls
+
+| Threat | Control | Tested by |
+|---|---|---|
+| Text in a ticket tells the AI to suspend someone | Task scope is computed from evidence before the AI runs; the gateway never reads prose | LAB-04, 22 hostile proposals |
+| AI invents an action or adds a parameter | Closed catalog, strict schemas | `test_authorization.py` |
+| AI claims "already approved" | Approval is not a field in a proposal | Hostile case: *Claim approval inside the proposal* |
+| Action changed after approval | Approval is bound to a hash of all of it | `test_authorization.py` |
+| State changed after preview | Hash checked by the worker and again by the lab | Stale-state tests |
+| Double click or worker retry | One idempotency key per approval; resource lock | Duplicate tests |
+| Executor reports false success | Verifier reads state and signs in for itself | LAB-02 with a failed restore |
+| Viewer calls the API directly | Permission checked on every endpoint | API and browser tests |
+| Reading another workspace's records | Object lookups check the workspace and answer 404 | Object-scope tests |
+| Cross-site requests | SameSite cookie, CSRF token and Origin check | Session tests |
+| Password guessing | Argon2, rate limit, equal timing for unknown users | Login tests |
+| Editing history | Database trigger refuses changes to audit rows; hash chain shows gaps | Audit tests |
+| Poisoned model file | SHA-256 checked against the manifest before loading | `test_ai.py` |
+| Secrets sent to a provider | Redaction, explicit opt-in, keys stay on the server | `test_ai.py` |
+
+## What is left
+- **An approver can be wrong or malicious.** One person can approve. There is no two-person rule.
+- **Evidence can be forged at the source.** An account that may send events can shape an incident's scope. Protected targets and human approval still apply.
+- **A misleading but cited explanation is possible.** Grounding checks that a citation exists, not that it supports the claim. The approver sees the raw difference for this reason.
+- **`demo_auto_approve` removes the human.** It is off by default, only an administrator can enable it, and every other check still applies.
+- **A database administrator can disable the audit trigger.** The hash chain then shows edits, but someone able to rewrite the whole chain could hide them. Real systems copy logs elsewhere.
+- **The API and worker containers can reach the internet**, for the optional model.
+- **Login rate limits** live in one process and are per account and address.
+- **Docker is the isolation boundary.** A container escape is out of scope.
+
+## Lab limits
+Scenarios change only fixtures the lab owns. There is no scanner, no exploit code, no real malware, and no command that takes a path, host or shell string.
