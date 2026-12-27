@@ -1,5 +1,7 @@
 # AegisAI
 
+[![CI](https://github.com/Josephho03/AegisAI/actions/workflows/ci.yml/badge.svg)](https://github.com/Josephho03/AegisAI/actions/workflows/ci.yml)
+
 **A security console whose AI cannot be hijacked into doing harm, and whose recoveries are proven, not assumed.**
 
 Security teams are adding AI agents that can read alerts and take action. That creates two problems:

@@ -31,11 +31,11 @@ Last checked: 27 December 2026.
 | `make evaluate` | All five completed. A second run on the fresh clone gave the same results, apart from timings |
 | `make train`, `make reset`, `npm run screenshots` | Pass |
 | Model set to Ollama with nothing listening | Pass: console reported it and used the labeled offline version |
+| GitHub Actions: backend, frontend, browser tests on a clean machine, secret scan | [Passed](https://github.com/Josephho03/AegisAI/actions/runs/52113503094) |
 | gitleaks 8.24.0 over all history | No leaks found |
 
 ## Not checked
 - **No live language model.** The Claude and Ollama adapters were tested with stand-ins only. Try one before demonstrating it.
-- **GitHub Actions** has never run. The commands it uses were run by hand.
 - **`make e2e`** as a whole: it installs a browser first, and the test machine already had one. The tests themselves ran.
 - Mac and Windows. Only Linux was used.
 - No outside security review or screen-reader test.
@@ -49,5 +49,4 @@ Last checked: 27 December 2026.
 
 ## Next
 1. Connect a local Ollama model, run `make evaluate`, and publish whether it follows injected text.
-2. Push to GitHub and confirm the workflow passes.
-3. Add a two-person rule for account suspension.
+2. Add a two-person rule for account suspension.
