@@ -67,7 +67,7 @@ export class Scene {
   attack(on: boolean) { this.attacking = on; }
   focus(id: NodeId | "intruder" | null) {
     const p = id === "intruder" ? INTRUDER : id ? NODES[id].at : null;
-    this.goal = p ? { dist: 19, x: -0.7 + p[0] * 0.2, y: -0.2 + p[1] * 0.2 } : { dist: 22, x: -0.6, y: -0.2 };
+    this.goal = p ? { dist: 20.5, x: -0.75 + p[0] * 0.09, y: -0.2 + p[1] * 0.14 } : { dist: 22, x: -0.6, y: -0.2 };
   }
   hold(on: boolean) { this.orbit.held = on; }
   turn(dx: number, dy: number) {

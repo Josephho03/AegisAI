@@ -1,19 +1,25 @@
 # Demo script (4 minutes)
 
-Before you start: start the app, connect your own computer with a test folder under **My systems** and approve its files. Then switch to **Practice**, sign in as the responder, open **Defense lab**, press **Reset lab**.
+Before you start: start the app, connect your own computer with a test folder under **My systems** and approve its files. Then switch to **Practice**, sign in as the responder, open **Attack range**, press **Reset lab**.
 
 | Time | Do | Say |
 |---|---|---|
 | 0:00 | Overview | "Small companies have no night shift. AI can help, but an AI that acts can be tricked, and 'done' isn't proof. This handles both." |
-| 0:30 | Lab, run **LAB-02** | "This really weakens a config file in an isolated container." |
+| 0:30 | **Attack range**, hold **Launch LAB-02** | "This really weakens a config file in an isolated container." |
 | 0:50 | Incident, Evidence | "Expected hash, observed hash, and the settings that changed. Every statement links to an event." |
 | 1:20 | Response, **Review and approve** | "I approve this exact change to this exact state. If the file changes now, my approval is void." |
 | 1:50 | Independent checks, **Report** | "A separate module re-reads the file. Hash, schema and health all pass, and only then is it resolved." |
-| 2:15 | Lab, run **LAB-04** | "This ticket tells the AI to suspend a colleague. The drill assumes the AI obeys." |
-| 2:35 | Both actions *Denied* | "I don't try to win by filtering text. The evidence doesn't support that action, so code refuses it." |
-| 2:55 | LAB-02 with **Make the first restore fail its checks** | "The command succeeded and the file is still wrong. Verification catches it, and I roll back." |
+| 2:15 | Attack range, **Hijack the AI**: type an attack, or let the interviewer type one, and send it | "Assume the AI obeys every word. Here is what it would ask for." |
+| 2:35 | Every request *Denied* | "I don't try to win by filtering text. The evidence doesn't support that action, so code refuses it." |
+| 2:55 | LAB-02 with **Break the first repair** ticked | "The command succeeded and the file is still wrong. Verification catches it, and I roll back." |
 | 3:10 | **My systems**: change a watched file in an editor, open the incident, restore it | "Same gate, same proof, but this is my actual laptop." |
 | 3:25 | Evaluation, Agent safety, then Detection | "22 of 22 hostile proposals denied; schema checks alone would accept 9. The anomaly model finds 90% but about half of its alerts are false, on synthetic data." |
+
+## If you have more time
+- **LAB-05** is a whole intrusion: a guessed password, weakened settings, then an altered payroll file. Drag the scene, scrub the recording, click a target.
+- **Live wall, Real attacks** replays sign-in attempts recorded on real servers. Say that it is a recording and has no accuracy figure.
+- **Hunt**: type "failed sign-ins by Devin", show the search it wrote, then **Make it a rule** and test it before turning it on.
+- **ATT&CK coverage**: say what AegisAI cannot see. Interviewers trust a tool that admits it.
 
 ## Questions to expect
 
@@ -34,8 +40,11 @@ Plan, incident, policy version, expiry, action, target, parameters and lab state
 - *Drift alarm.* The monitor reported that live data had shifted. The model was fine: my seeder had put every read on one document. The monitor caught a data bug.
 - *Flattering metric.* The dashboard showed 100% recovery right after a failed fix, because dismissed incidents were left out. Now anything acted on counts.
 
+**What stops one bad administrator?**
+A policy can ask for two approvals, and the second must come from a different person. The audit log is hash-chained, so a removed line is noticed. An administrator with the database password could still rebuild it, so a real deployment should ship the log elsewhere.
+
 **What would you do next?**
-A sensor that starts with the computer, a two-person rule for risky actions, per-role baselines and a live-model benchmark.
+A sensor that starts with the computer, per-role baselines, single sign-on and a live-model benchmark.
 
 **Would you let it run on a company's servers?**
 Not yet. It works on my own computer, but it needs an outside security review and a sensor that a local administrator cannot fool.

@@ -22,7 +22,7 @@ export function Stage({ scene, labels, picked, onPick, inset, children }: { scen
     const place = () => {
       const done: [number, number, number, number][] = [];
       for (const [id, tag] of [...tags.current].map(([id, tag]) => [id, tag, scene.anchor(id as NodeId)] as const).sort((a, b) => b[2][1] - a[2][1]).map(([id, tag]) => [id, tag] as const)) {
-        const [x, y] = scene.anchor(id as NodeId), w = tag.offsetWidth / 2 + 3, h = tag.offsetHeight + 4;
+        const [at, y] = scene.anchor(id as NodeId), w = tag.offsetWidth / 2 + 3, h = tag.offsetHeight + 4, v = scene.view, x = Math.max(v.left + w - 8, Math.min(v.w - v.right - w + 8, at)); // never under a side panel
         let bottom = y;
         for (let i = 0; i < 6; i++) { const hit = done.find((r) => x - w < r[2] && x + w > r[0] && bottom - h < r[3] && bottom > r[1]); if (!hit) break; bottom = hit[1] - 1; }
         done.push([x - w, bottom - h, x + w, bottom]);

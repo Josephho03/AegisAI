@@ -50,7 +50,7 @@ def plan_full(db: Session, plan: ResponsePlan) -> dict[str, Any]:
         execution = db.scalar(select(Execution).where(Execution.action_id == a.id).order_by(Execution.started_at.desc()).limit(1))
         checks = list(db.scalars(select(VerificationCheck).where(VerificationCheck.execution_id == execution.id)
                             .order_by(VerificationCheck.created_at, VerificationCheck.name))) if execution else []
-        actions.append({**row(a), "title": spec.title if spec else a.action_type, "decision": row(decision) if decision else None,
+        actions.append({**row(a), "title": spec.title if spec else a.action_type.replace("_", " ").capitalize(), "decision": row(decision) if decision else None,
                         "approval": row(approval) if approval else None, "approved_by": approvers(db, a, utcnow()), "approvals_needed": approvals_needed(policy, a.action_type),
                         "execution": row(execution) if execution else None,
                         "checks": [row(c) for c in checks]})

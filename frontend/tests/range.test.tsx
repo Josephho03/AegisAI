@@ -37,6 +37,13 @@ test("a target is not drawn as safe until the incident is proven resolved", () =
   expect(scene(beats, 3).techniques.map((t) => t.id)).toEqual(["T1110.001"]);
 });
 
+test("a document is not called altered before the change is recorded", () => {
+  const read = { ...run().events[1]!, id: "r", event_type: "document", action: "read", asset_id: "asset-documents", fields: { resource: "doc-payroll", device: "unrecognized-device" } }, change = { ...read, id: "c", event_type: "integrity", action: "check", outcome: "mismatch" as const };
+  const beats = story(run({ events: [read, change] }), null);
+  expect([scene(beats, 1).looks.documents, scene(beats, 1).altered.has("documents")]).toEqual(["hit", false]);
+  expect(scene(beats, 2).altered.has("documents")).toBe(true);
+});
+
 test("a repair that failed its checks goes back to looking compromised", () => {
   const beats = story(run({ timeline: [step(1, "incident.status", "INC-0001: Checking", "VERIFYING"), step(2, "incident.status", "INC-0001: Failed", "ROLLBACK_PENDING")] }), null);
   expect(scene(beats, beats.length).looks.identity).toBe("hit");

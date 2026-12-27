@@ -35,10 +35,12 @@ Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by r
 | | |
 |---|---|
 | Providers | Any Ollama model, or the Claude API |
-| Tasks | Investigation summary, response proposal, analyst chat |
+| Tasks | Investigation summary, response proposal, analyst chat, shift briefing, plain words to a search or a draft rule, and the "Hijack the AI" test |
 | Input | Redacted synthetic evidence and runbook passages, marked as untrusted data |
 | Output | Validated against a schema. Unknown citations and uncited claims are dropped and counted |
 | On failure | Labeled offline template, with the reason shown |
+
+**Searches and rules:** the model fills a small form, and the text goes through the same parser as text a person types. It is shown before it is used, and a rule cannot be turned on until it has been tested on past events. Without a model, a word list does the same job for common phrases and says when it does not understand.
 
 **Status:** adapters were tested with stand-ins only. No live model was available when results were recorded, so summary quality, resistance to injection and cost are **unmeasured**. With a provider configured, `make evaluate` also records whether the live model follows injected text.
 
@@ -49,6 +51,10 @@ Data from My systems is not sent to an external provider unless `AEGIS_AI_ALLOW_
 ## 5. A real computer's own baseline (`M-HOST-01`)
 
 Compares each hour's sign-in activity with that computer's own median and spread, after 72 active hours. Simple on purpose: an Isolation Forest was tried first and missed the first attack on a quiet machine, because features that never vary give it nothing to split on. It has been tested on constructed activity only, so its false-alarm rate on real machines is **unmeasured**.
+
+## 6. Similar past incidents
+
+TF-IDF over each incident's type, techniques, assets, people and detectors, so rare details count more than common ones. It helps a person find an earlier case and changes nothing. Its usefulness has **not been measured**.
 
 ## Feedback and retraining
 Analysts can mark findings as useful or not. This is stored and never used automatically. Automatic retraining would let an attacker teach the system what "normal" is.

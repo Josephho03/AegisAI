@@ -84,6 +84,8 @@ await Promise.all([
   shot("hunt", "/hunt?q=outcome%3Afailure"), shot("coverage", "/coverage"),
   shot("rules", "/rules?new=type%3Aauth+outcome%3Afailure", 1440, 900, async (p) => { await p.getByLabel("Name").fill("Repeated failed sign-ins"); await p.getByRole("button", { name: "Test on past events" }).click(); await p.getByText("On your own events", { exact: false }).waitFor(); }),
 ]);
+await post("/evaluations", { kind: "real_logs" }); // downloads the public logs the replay is made from
+await until(async () => (await get("/replay")).ready);
 await shot("wall-attacks", "/wall?view=attacks", 1600, 900, async (p) => { await p.getByRole("button", { name: "8×" }).click(); await p.waitForTimeout(9000); });
 await reset();
 

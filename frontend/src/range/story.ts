@@ -55,7 +55,7 @@ export function story(run: LabRunDetail, state: LabState | null | undefined): Be
 
 /** How everything looks after the first `count` steps. */
 export function scene(beats: Beat[], count: number) {
-  const looks: Partial<Record<NodeId, "hit" | "busy" | "safe">> = {}, status = new Map<string, string>(), techniques = new Map<string, Technique>();
+  const looks: Partial<Record<NodeId, "hit" | "busy" | "safe">> = {}, status = new Map<string, string>(), techniques = new Map<string, Technique>(), altered = new Set<NodeId>();
   let phase: Phase | null = null, denied = 0;
   for (const b of beats.slice(0, count)) {
     phase = b.phase;
@@ -63,11 +63,12 @@ export function scene(beats: Beat[], count: number) {
     for (const t of b.techniques ?? []) techniques.set(t.id, t);
     if (b.incident && b.status) status.set(b.incident, b.status);
     if (!b.node) continue;
+    if (b.act === "change") altered.add(b.node);
     if (b.phase === "attack") { if (b.hostile && !b.refused) looks[b.node] = "hit"; }
     else if (b.status) looks[b.node] = SAFE.has(b.status) ? "safe" : WORKING.has(b.status) ? "busy" : looks[b.node] ?? "hit";
     if (b.status && !SAFE.has(b.status) && !WORKING.has(b.status) && looks[b.node] === "busy") looks[b.node] = "hit";
   }
-  return { looks, status, techniques: [...techniques.values()], phase, denied };
+  return { looks, altered, status, techniques: [...techniques.values()], phase, denied };
 }
 
 const ORDER = ["reconnaissance", "initial-access", "execution", "persistence", "privilege-escalation", "stealth", "defense-impairment", "credential-access", "discovery", "lateral-movement", "collection", "exfiltration", "impact"];
