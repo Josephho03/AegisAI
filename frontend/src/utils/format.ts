@@ -1,5 +1,6 @@
 export const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 export const dateTime = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const words = (value: string) => value.toLowerCase().replaceAll("_", " ");
 export const sentence = (value: string) => { const w = words(value); return w.charAt(0).toUpperCase() + w.slice(1); };
 /** Activity messages store raw states ("NEW → TRIAGED: reason"); show them as words. */

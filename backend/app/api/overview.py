@@ -24,7 +24,7 @@ from ..models import (
     ResponseAction,
     ResponsePlan,
 )
-from ..util import utcnow
+from ..util import plural, utcnow
 from .deps import Db, Reader
 from .serialize import asset_names, incident_row, row
 
@@ -124,9 +124,9 @@ def _briefing(active: list[Incident], resolved: list[Incident], denied: int, ass
     if quiet:
         lines.append({"text": f"Nothing can be said about {', '.join(quiet[:3])}{' and others' if len(quiet) > 3 else ''}: not reporting, or not approved yet."})
     if resolved:
-        lines.append({"text": f"{len(resolved)} incident(s) in this period ended with verified recovery."})
+        lines.append({"text": f"{plural(len(resolved), 'incident')} in this period ended with verified recovery."})
     if denied:
-        lines.append({"text": f"The policy gateway denied {denied} proposed action(s)."})
+        lines.append({"text": f"The policy gateway denied {plural(denied, 'proposed action')}."})
     return {"lines": lines, "source": "Computed from stored records, not written by a language model."}
 
 

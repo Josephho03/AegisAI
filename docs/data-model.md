@@ -23,10 +23,10 @@ erDiagram
 
 | Group | Tables |
 |---|---|
-| Access | `workspaces`, `users`, `memberships`, `auth_sessions` (only a hash of the token) |
+| Access | `workspaces`, `users` (with the optional two-step key and hashed recovery codes), `memberships`, `auth_sessions` (only a hash of the token) |
 | Inventory | `assets`, `identities`, `baselines` (approved content and hash) |
 | Real computers | `sensors` (hashed key), `host_files` (approved and observed hash), `sensor_tasks` |
-| Signals | `events`, `detections` |
+| Signals | `events`, `detections`, `detection_rules`, `indicators` (the watchlist), `saved_hunts` |
 | Investigation | `incidents`, `incident_transitions`, `incident_evidence`, `relationships`, `findings`, `feedback` |
 | Response | `response_plans`, `response_actions`, `policy_decisions`, `approvals`, `executions`, `snapshots`, `verification_checks`, `rollback_records` |
 | Operations | `runbooks`, `runbook_versions`, `policies`, `jobs`, `activity_events`, `lab_runs`, `model_records`, `evaluations`, `audit_events` |

@@ -23,6 +23,11 @@ def digest(value: Any) -> str:
     return hashlib.sha256(canonical(value).encode()).hexdigest()
 
 
+def plural(n: int, one: str, many: str = "") -> str:
+    """"1 file", "2 files"."""
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
 SENSITIVE = ("password", "secret", "token", "api_key", "apikey", "authorization", "cookie", "credential")
 
 

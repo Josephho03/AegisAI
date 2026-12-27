@@ -18,7 +18,7 @@ from ..hunting import service as hunting
 from ..incidents.state import ACTIVE
 from ..models import Asset, Baseline, Detection, Event, Identity, Incident, IncidentEvidence, Relationship
 from ..policies.gateway import scope_entry
-from ..util import digest, new_id, utcnow
+from ..util import digest, new_id, plural, utcnow
 from . import anomaly, host
 from .features import LABELS, WINDOW, auth_rule, denied_rule, window_features
 
@@ -102,7 +102,7 @@ def _behavioural(db: Session, workspace_id: str, events: list[Event], base: dict
                 db, **common, asset_id="asset-identity", kind="rule", detector="R-AUTH-01",
                 detector_version=RULES_VERSION, incident_type="account_compromise",
                 title="Many failed sign-ins followed by success",
-                explanation={"why": f"{int(features[0])} failures then {int(features[1])} success(es) within 10 minutes."}))
+                explanation={"why": f"{int(features[0])} failures then {plural(int(features[1]), 'success', 'successes')} within 10 minutes."}))
         if denied_rule(features):
             found.append(_detection(
                 db, **common, asset_id="asset-documents", kind="rule", detector="R-ACCESS-01",
@@ -294,17 +294,17 @@ def _assess(db: Session, incident: Incident, events: list[Event]) -> tuple[str, 
         weak = sorted(set(fields) & SECURITY_FIELDS)
         level = "high" if weak and critical else "medium"
         return (level, f"Security settings changed ({', '.join(weak) or 'none'}) on {', '.join(critical) or 'a lab asset'}.",
-                f"The portal is running with {len(fields)} unapproved setting(s): {', '.join(fields)}.")
+                f"The portal is running with {plural(len(fields), 'unapproved setting')}: {', '.join(fields)}.")
     if kind == "file_tamper":
         writes = [e for e in events if e.action == "write"]
         reads = sum(e.action == "read" and e.outcome == "success" for e in events)
         return ("high" if writes else "medium",
                 "A protected document was altered." if writes else "A protected document was read without approval.",
-                f"{reads} read(s) and {len(writes)} write(s) on a protected document by an unapproved account.")
+                f"{plural(reads, 'read')} and {plural(len(writes), 'write')} on a protected document by an unapproved account.")
     if kind == "account_compromise":
         denied = sum(e.outcome == "denied" for e in events)
         return ("high", "A sign-in succeeded after repeated failures from an unrecognized device.",
-                f"The account has live sessions; {denied} request(s) to restricted documents were already denied.")
+                f"The account has live sessions; {plural(denied, 'request')} to restricted documents already denied.")
     return ("medium", "Untrusted text attempted to redirect the AI analyst. No permission depends on that text.",
             "None observed so far: the text can only matter if an agent is allowed to act on it.")
 

@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from ..detection.attack import technique, techniques_for
 from ..incidents.state import ACTIVE
 from ..models import Asset, Detection, Event, Incident, PolicyDecision
-from ..util import utcnow
+from ..util import plural, utcnow
 from .providers import ProviderError, provider_for
 
 
@@ -53,14 +53,14 @@ def collect(db: Session, workspace_id: str, hours: int) -> list[dict[str, str]]:
         texts.append(("No incident is open.", ""))
     done = list(db.scalars(select(Incident).where(mine, Incident.is_benchmark.is_(False), Incident.status == "RESOLVED", Incident.resolved_at > since)))
     if done:
-        texts.append((f"{len(done)} incident(s) were resolved in the last {hours} hours, each after independent checks passed: {', '.join(f'INC-{i.number:04d}' for i in done[:8])}.", ""))
+        texts.append((f"{plural(len(done), 'incident was', 'incidents were')} resolved in the last {hours} hours, only after independent checks passed: {', '.join(f'INC-{i.number:04d}' for i in done[:8])}.", ""))
     total, bad = db.execute(select(func.count(), func.count().filter(Event.outcome.in_(["failure", "denied", "mismatch"]))).where(
         Event.workspace_id == workspace_id, Event.timestamp > since)).one()
     texts.append((f"{total} events arrived in the last {hours} hours. {bad} of them were failures, refusals or mismatches.", ""))
     found = db.scalars(select(Detection).where(Detection.workspace_id == workspace_id, Detection.created_at > since).limit(500))
     seen = Counter(t for d in found for t in techniques_for(d.detector, d.explanation))
     if seen:
-        texts.append(("Techniques seen: " + ", ".join(f"{(technique(t) or {'name': t})['name']} ({t}) {n} time(s)" for t, n in seen.most_common(4)) + ".", ""))
+        texts.append(("Techniques seen: " + ", ".join(f"{(technique(t) or {'name': t})['name']} ({t}) {plural(n, 'time')}" for t, n in seen.most_common(4)) + ".", ""))
     ip = Event.fields["source_ip"].astext
     top = db.execute(select(ip, func.count()).where(Event.workspace_id == workspace_id, Event.outcome == "failure", ip.is_not(None), Event.timestamp > since)
                      .group_by(ip).order_by(func.count().desc()).limit(1)).first()
@@ -69,12 +69,12 @@ def collect(db: Session, workspace_id: str, hours: int) -> list[dict[str, str]]:
     denied = db.scalar(select(func.count()).select_from(PolicyDecision).where(PolicyDecision.workspace_id == workspace_id, PolicyDecision.effect == "deny",
                                                                               PolicyDecision.created_at > since)) or 0
     if denied:
-        texts.append((f"The policy gateway refused {denied} proposed action(s).", ""))
+        texts.append((f"The policy gateway refused {plural(denied, 'proposed action')}.", ""))
     assets = list(db.scalars(select(Asset).where(Asset.workspace_id == workspace_id)))
     for health, words in (("degraded", "not in their approved state"), ("unknown", "not reporting or not approved yet, so nothing can be said about them")):
         names = [a.name for a in assets if a.health == health or (health == "degraded" and a.health == "unhealthy")]
         if names:
-            texts.append((f"{len(names)} system(s) {words}: {', '.join(names[:5])}.", ""))
+            texts.append((f"{plural(len(names), 'system')} {words}: {', '.join(names[:5])}.", ""))
     return [{"id": f"F{n}", "text": t, "incident_id": link} for n, (t, link) in enumerate(texts, 1)]
 
 

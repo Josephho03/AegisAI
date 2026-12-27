@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FlaskConical, MonitorCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { post } from "../api/client";
+import { api, post } from "../api/client";
+import type { Me } from "../api/types";
 import { useLab, useMe } from "../app/session";
 import { Empty, useToast } from "./ui";
 
@@ -12,10 +13,11 @@ function useSwitch() {
     mutationFn: async ({ lab, to }: { lab: boolean; to: string }) => {
       const target = me.workspaces.find((w) => w.is_lab === lab);
       if (!target) throw new Error("Your account has no access to that side.");
-      if (target.id === me.workspace.id) return;
+      if (target.id === me.workspace.id) return go(to);
       await post("/me/workspace", { workspace_id: target.id });
-      go(to);
-      await client.refetchQueries({ queryKey: ["me"] }); // the gate drops the other side's data and remounts
+      const next = await api<Me>("/me");
+      go(to); // together with the line below, so the old page is never drawn with the new side's data
+      client.setQueryData(["me"], next); // the gate drops the other side's data and remounts
     },
     onError: (e: Error) => toast(e.message, true),
   });

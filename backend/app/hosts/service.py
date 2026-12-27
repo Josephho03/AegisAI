@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..audit.service import Actor, activity, record
 from ..models import Asset, Baseline, HostFile, Identity, Sensor
 from ..telemetry.service import EventIn
-from ..util import DomainError, digest, new_id, utcnow
+from ..util import DomainError, digest, new_id, plural, utcnow
 from . import inventory
 
 ONLINE = timedelta(seconds=90)
@@ -217,7 +217,7 @@ def approve_files(db: Session, actor: Actor, sensor: Sensor, file_ids: list[str]
     db.flush()
     record(db, actor, "files.approved", "sensor", sensor.id, reason=reason, details={"count": len(changed), "files": changed[:100]})
     if changed:
-        activity(db, sensor.workspace_id, "baseline", f"{actor.name} approved {len(changed)} file(s) on {asset.name if asset else 'a computer'}")
+        activity(db, sensor.workspace_id, "baseline", f"{actor.name} approved {plural(len(changed), 'file')} on {asset.name if asset else 'a computer'}")
     refresh_health(db, sensor)
     return len(changed)
 

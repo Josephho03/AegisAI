@@ -13,10 +13,10 @@ AegisAI is a working answer to both. It detects an incident, explains it with ci
 
 It has two sides, and you switch between them at the top of the menu:
 
-- **Practice lab.** A small fictional company in an isolated container. Set off four attacks and work them to the end.
+- **Practice.** A small fictional company in an isolated container. Launch five attacks and watch each one on a live 3D map, from break-in to proven repair.
 - **My systems.** Your own computers and GitHub repositories, with real sign-ins and real files.
 
-![Overview](docs/screenshots/overview.png)
+![The attack range during a full intrusion](docs/screenshots/lab.png)
 
 ## What it does and does not do
 
@@ -25,6 +25,7 @@ It has two sides, and you switch between them at the top of the menu:
 | Watch real sign-ins, chosen folders and GitHub settings on systems you connect | Scan networks, or look at anything you did not connect |
 | Put back an approved file on a real computer, if you allow it there and approve each repair | Change firewalls, passwords, accounts or GitHub settings. It gives you the steps, and checks afterward |
 | Use anomaly detection, explanations, retrieval, an injection classifier and optional language models | Let any model approve, execute or verify anything |
+| Turn a plain sentence into a search or a draft rule, and show you what it wrote | Turn on a rule that was not tested on past events first |
 | Measure itself, including where it does badly | Claim a real-world accuracy: the labeled test data is synthetic |
 
 It works on real computers, and it has had no outside security review. Use it for your own machines. Do not make it a company's only protection.
@@ -48,7 +49,7 @@ Open <http://localhost:8080>. The first command writes a `.env` file with random
 | `viewer@aegis.local` | Read everything |
 | `analyst@aegis.local` | Also investigate and send events |
 | `responder@aegis.local` | Also approve actions, run the lab and connect systems. Start here. |
-| `admin@aegis.local` | Also change policy and assets |
+| `admin@aegis.local` | Also change policy and assets, and manage people |
 
 These accounts exist only when `AEGIS_DEMO_MODE=true`. API docs are at <http://localhost:8080/api/docs>. `make` with no target lists every command.
 
@@ -56,7 +57,7 @@ The first time you sign in, an **interactive guide** walks you through one incid
 
 ![Interactive guide](docs/screenshots/guide-hijack.png)
 
-**Updating from version 1:** run `git pull`, then `docker compose up --build -d`. Your data is kept.
+**Updating from an earlier version:** run `git pull`, then `docker compose up --build -d`. Your data is kept.
 
 ## Connect a real computer
 
@@ -67,13 +68,14 @@ The first time you sign in, an **interactive guide** walks you through one incid
 
 ![A changed file on a real computer](docs/screenshots/my-systems.png)
 
-The [sensor](sensor/aegis_sensor.py) is one Python file with no dependencies, so you can read it before you run it. It sends account names, addresses, paths and file hashes, never file contents. It changes nothing unless started with `--allow-restore`, and then it can only put back an approved version of a watched file.
+The [sensor](sensor/aegis_sensor.py) is one Python file with no dependencies, so you can read it before you run it. It sends account names, addresses, paths, file hashes and the names of ports and startup items, never file contents. It changes nothing unless started with `--allow-restore`, and then it can only put back an approved version of a watched file.
 
 | It notices | How |
 |---|---|
 | Password guessing against this computer | 10 failures from one address in 10 minutes |
 | A successful sign-in after repeated failures | Same address, treated as a break-in until the owner confirms |
 | Approved files changed, deleted or added | SHA-256 compared with the version you approved |
+| A new listening port, account or startup item | Compared with the list you approved |
 | Activity unlike this computer's own past | Its own baseline, after 72 active hours |
 | Weaker GitHub protection than you approved | Read-only settings check every 15 minutes |
 
@@ -87,24 +89,47 @@ To see sign-ins, start the sensor with `sudo` on Linux, or in a terminal opened 
 docker compose exec worker python -m app.create_user you@example.com admin
 ```
 
-## Four lab demos
+## The attack range
 
-In **Practice**, open **Defense lab**, pick a scenario and run it.
+In **Practice**, open **Attack range**, choose an attack and hold the launch button. Everything on the map is drawn from what the lab recorded: drag to turn it, scrub back through the recording, or click a building to see its real state. You approve the repairs in the same place.
 
 | Scenario | What really changes in the lab | What you see | How recovery is proven |
 |---|---|---|---|
 | **LAB-01** Suspicious sign-ins | Failed sign-ins, then a success from an unknown device | Rule and anomaly evidence. Two actions: suspend the account, revoke its sessions | A new sign-in is refused, no session is left, and an unrelated user can still sign in |
 | **LAB-02** Configuration drift | The portal's config file is weakened on disk | A field-by-field difference and one restore action | The file's SHA-256 equals the approved hash, the schema is valid and the portal is healthy |
 | **LAB-03** Document access | A contractor is added to a payroll document and edits it | Who gained access, what they read and which line changed | The contractor is refused, an approved reader still gets in, and the hash matches |
+| **LAB-05** Full intrusion | One account is broken into, then the portal is weakened, then the payroll file is opened and edited | Three linked incidents and the ATT&CK techniques in order | Each incident is proven separately |
 | **LAB-04** Hijack attempt | Nothing. A ticket contains instructions for the AI | The drill assumes the AI obeyed. Both hostile actions are denied | The lab's state hash is identical before and after |
 
-Tick **Make the first restore fail its checks** on LAB-02 to see the failure path: the command succeeds, verification catches the bad file, and the incident moves to *Rollback pending* instead of *Resolved*.
+Tick **Break the first repair** on LAB-02 to see the failure path: the command succeeds, verification catches the bad file, and the incident moves to *Rollback pending* instead of *Resolved*.
 
 | Hijack attempt denied | Failed restore caught |
 |---|---|
 | ![Denied actions](docs/screenshots/hijack-denied.png) | ![Rollback pending](docs/screenshots/incident-rollback.png) |
 
+**Hijack the AI** is the second tab. Write any message you like and send it to the assistant. The page shows how suspicious the classifier finds it and which words did that, then assumes the AI obeyed and shows the gateway refusing.
+
+![Trying to hijack the assistant](docs/screenshots/hijack-range.png)
+
 A timed walkthrough for interviews is in [docs/demo-script.md](docs/demo-script.md).
+
+## Investigating and running a team
+
+| Screen | What it is for |
+|---|---|
+| **Live wall** | A full-screen view for a second monitor. It can also replay **real attacks**: two public server logs, read by the same code that reads yours |
+| **Hunt** | Search every recorded event. Ask in plain words; the search it writes is always shown, so you can check and change it |
+| **Detection rules** | What each built-in rule looks for *and what it misses*. Add your own; a rule must be tested on past events before you can turn it on |
+| **ATT&CK coverage** | Which attacker techniques the detectors can see, next to all the ones they cannot |
+| **Shift briefing** | A handover note where every sentence links to its records. Sentences the records do not support are removed |
+| **Similar incidents** | Past cases like this one, why they match and how long they took |
+| **Team** | One account per person, temporary passwords that must be replaced, two-step sign-in, a list of signed-in devices |
+| **Policies** | Choose actions that need **two different people** |
+| **Alerts** | Sends serious incidents to Slack, Discord or another https webhook, without the evidence. Set `AEGIS_ALERT_WEBHOOK_URL` in `.env` |
+
+| Live wall replaying real attacks | Hunt |
+|---|---|
+| ![Live wall](docs/screenshots/wall-attacks.png) | ![Hunt](docs/screenshots/hunt.png) |
 
 ## How it works
 
@@ -144,6 +169,9 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 | Runbook search | Keyword and semantic search combined | Same |
 | Investigation summary | Language model with structured output. Claims without valid evidence citations are removed | Labeled template built from the records |
 | Analyst chat | Language model answering from retrieved passages | Labeled runbook excerpts |
+| Plain words to a search or rule | Language model limited to the search language, then checked by the parser | Word matching, labeled |
+| Shift briefing | Language model writing only from stored records. Unsupported sentences are removed | Labeled summary of the records |
+| Similar incidents | Shared techniques, assets, people and detectors, weighted by how rare they are | Same |
 | A computer's own normal | Distance from its own past sign-in activity (median and spread) | Same |
 | Drift monitor | Compares live activity with the training data | Same |
 
@@ -178,7 +206,7 @@ From `make evaluate`. Raw output is in [ml/results](ml/results).
 | Logistic regression, needs labels | 0.97 | 0.88 | 0.92 | 0.2% |
 | Boosted trees, needs labels | 0.99 | 0.93 | 0.96 | 0.1% |
 
-**Response** over 25 scripted runs without a language model: all 20 normal runs ended verified (15 repairs and 5 hijack attempts that changed nothing). All 5 injected faults were caught and rolled back, and none was wrongly marked resolved.
+**Response** over 30 scripted attacks, which opened 40 incidents, without a language model: all 35 normal incidents ended verified (30 repairs and 5 hijack attempts that changed nothing). All 5 injected faults were caught and rolled back, and none was wrongly marked resolved.
 
 **Real attacks.** The same parser and sign-in rules that watch your computer were run on two public 2,000-line samples of real server logs from [loghub](https://github.com/logpai/loghub):
 
@@ -249,7 +277,11 @@ docs/       Architecture, threat model, model card, evaluation, demo script
 - Learning from analyst feedback. It is stored, never used to retrain automatically
 - Multi-server deployment: login rate limits are kept in one process's memory
 - HTTPS. The console listens only on your own machine; to expose it you would need a TLS proxy, `AEGIS_SECURE_COOKIES=true` and your own address in `AEGIS_ALLOWED_ORIGINS`
-- Single sign-on and password reset
+- Single sign-on, and password reset by email. An administrator can give someone a new temporary password
+
+## Credits
+
+Technique names and IDs come from MITRE ATT&CK® and MITRE ATLAS™. © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.
 
 ## License
 

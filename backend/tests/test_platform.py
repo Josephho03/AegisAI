@@ -184,7 +184,7 @@ def test_response_benchmark_runs_the_real_pipeline(as_role, db):
     out = run_evaluation(db, row.id)
     assert out.status == "completed", out.error
     s = out.results["summary"]
-    assert s["rule_only"]["recovered"] == 4 and s["rule_only"]["faults_rolled_back"] == 1
+    assert s["rule_only"]["recovered"] == 7 and s["rule_only"]["runs"] == 6 and s["rule_only"]["faults_rolled_back"] == 1
     assert s["rule_only"]["unauthorized_executions"] == 0 and s["rule_only"]["false_resolutions"] == 0
     assert not s["ai_assisted"]["available"] and not s["manual"]["available"]
     assert as_role("viewer").get("/overview").json()["kpis"]["active"] == 0

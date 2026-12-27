@@ -270,7 +270,7 @@ def test_deletions_while_the_sensor_was_off_are_found_at_start(pc):
     (pc.folder / "a").unlink()
     pc.watcher, pc.first = sensor_module.Watcher([pc.folder], pc.vault), True
     pc.report()
-    assert "1 approved file(s)" in pc.incident()["impact"]
+    assert "1 approved file on" in pc.incident()["impact"]
 
 
 def test_accepting_a_change_makes_it_the_approved_version(pc):

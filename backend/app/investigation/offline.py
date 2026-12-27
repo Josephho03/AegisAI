@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..models import Detection, Event, Incident
+from ..util import plural
 from .schemas import CitedFact, Hypothesis, Investigation, Recommendation
 
 
@@ -25,7 +26,7 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
         facts.append(CitedFact(text=f"{len(failures)} failed and {len(wins)} successful sign-ins were recorded for the account.",
                                evidence_ids=[e.id for e in (failures[:2] + failures[-1:] + wins)]))
         if denied:
-            facts.append(CitedFact(text=f"After signing in, the account was refused {len(denied)} time(s) on a restricted document.",
+            facts.append(CitedFact(text=f"After signing in, the account was refused {plural(len(denied), 'time')} on a restricted document.",
                                    evidence_ids=[e.id for e in denied]))
         hypotheses = [
             Hypothesis(text="Someone other than the owner guessed or reused the credential.", confidence="medium",
@@ -62,7 +63,7 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
         fails, wins = pick(event_type="auth", outcome="failure"), pick(event_type="auth", outcome="success")
         names = sorted({e.fields["account"] for e in fails})
         places = sorted({e.fields["source_ip"] for e in fails})
-        facts.append(CitedFact(text=f"The saved evidence holds {len(fails)} failed sign-ins from {', '.join(places[:3])} on {len(names)} account name(s): {', '.join(names[:5])}.",
+        facts.append(CitedFact(text=f"The saved evidence holds {len(fails)} failed sign-ins from {', '.join(places[:3])} on {plural(len(names), 'account name')}: {', '.join(names[:5])}.",
                                evidence_ids=[e.id for e in fails[:2] + fails[-1:]]))
         if wins:
             facts.append(CitedFact(text=f"{wins[0].fields['account']} was then signed in from {wins[0].fields['source_ip']} using {wins[0].fields['service']}.", evidence_ids=[wins[0].id]))

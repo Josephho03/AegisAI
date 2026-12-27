@@ -647,7 +647,7 @@ def main() -> None:
     signins = SignIns(args.log_file, since)
     tasks = Tasks(watcher, vault, state, save, args.allow_restore)
     stop = threading.Event()
-    say(f"Watching {len(folders)} folder(s). Restore is {'ON, after approval' if args.allow_restore else 'off'}. Press Ctrl+C to stop.")
+    say(f"Watching {len(folders)} folder{'' if len(folders) == 1 else 's'}. Restore is {'ON, after approval' if args.allow_restore else 'off'}. Press Ctrl+C to stop.")
 
     def listen() -> None:
         while not stop.is_set():
@@ -699,13 +699,13 @@ def main() -> None:
                         keep |= {s["sha256"] for s in state.get("snapshots", {}).values() if s["sha256"]}
                         vault.prune(keep)
                 if first:
-                    say(f"First report sent: {len(watcher.known)} file(s). Approve them in AegisAI under My systems.")
+                    say(f"First report sent, files seen: {len(watcher.known)}. Approve them in AegisAI under My systems.")
                     if signins.error:
                         say(f"Sign-ins cannot be read: {signins.error}")
                         if platform.system() == "Windows":
                             say("Windows shows the Security log to administrators only. Open PowerShell with 'Run as administrator' and start the sensor there.")
                 elif changed:
-                    say(f"Reported {len(changed)} changed file(s).")
+                    say(f"Changed files reported: {len(changed)}.")
                 state["since"] = signins.since.isoformat()
                 save()
                 first = False

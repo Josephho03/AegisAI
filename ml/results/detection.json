@@ -1,7 +1,7 @@
 {
-  "id": "evl_74e3d3e7efca4da7b1df",
+  "id": "evl_8d4f31e6b0004083b2eb",
   "kind": "detection",
-  "finished_at": "2026-12-27 14:43:13.340119+00:00",
+  "finished_at": "2026-12-27 19:41:57.425988+00:00",
   "config": {
     "seeds": 5
   },
@@ -10,7 +10,7 @@
       "rules": {
         "label": "Rules only",
         "note": "No score, so PR-AUC does not apply",
-        "ms_per_window": 0.0008,
+        "ms_per_window": 0.0005,
         "tp": 53,
         "fp": 31,
         "fn": 52,
@@ -30,7 +30,7 @@
       "isolation_forest": {
         "label": "Isolation Forest",
         "note": "Trained on nominal windows only",
-        "ms_per_window": 0.0187,
+        "ms_per_window": 0.0147,
         "tp": 94,
         "fp": 71,
         "fn": 11,
@@ -50,7 +50,7 @@
       "combined": {
         "label": "Rules or Isolation Forest",
         "note": "What the live pipeline does",
-        "ms_per_window": 0.0187,
+        "ms_per_window": 0.0147,
         "tp": 94,
         "fp": 87,
         "fn": 11,
@@ -70,7 +70,7 @@
       "logistic": {
         "label": "Logistic regression",
         "note": "Supervised: needs labeled attacks, which a new site rarely has",
-        "ms_per_window": 0.0024,
+        "ms_per_window": 0.0002,
         "tp": 92,
         "fp": 3,
         "fn": 13,
@@ -90,7 +90,7 @@
       "boosting": {
         "label": "Gradient-boosted trees",
         "note": "Supervised: needs labeled attacks, which a new site rarely has",
-        "ms_per_window": 0.0142,
+        "ms_per_window": 0.007,
         "tp": 98,
         "fp": 1,
         "fn": 7,

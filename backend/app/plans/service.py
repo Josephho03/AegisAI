@@ -25,7 +25,7 @@ from ..policies.gateway import (
     evaluate,
     record_decision,
 )
-from ..util import DomainError, new_id, utcnow
+from ..util import DomainError, new_id, plural, utcnow
 from .catalog import CATALOG
 
 LIVE = ("PROPOSED", "APPROVED", "EXECUTING")
@@ -126,7 +126,7 @@ def create_plan(db: Session, incident: Incident, actor: Actor, proposals: list[A
             _approve(db, plan, action, Actor("policy:demo-auto", "policy", incident.workspace_id), decision.reason)
     record(db, actor, "plan.created", "plan", plan.id, correlation_id=incident.lab_run_id or "",
            details={"incident": incident.id, "origin": origin, "allowed": allowed})
-    transition(db, incident, "PLAN_READY", actor, f"Plan from {origin} with {allowed} permitted action(s)")
+    transition(db, incident, "PLAN_READY", actor, f"Plan from {origin} with {plural(allowed, 'permitted action')}")
     if allowed:
         transition(db, incident, "AWAITING_APPROVAL", actor, "Each action needs a decision")
     return plan

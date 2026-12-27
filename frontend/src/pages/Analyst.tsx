@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, post } from "../api/client";
 import type { IncidentRow, Paged, Status } from "../api/types";
 import { Chip, Notice, PageHead, useToast } from "../components/ui";
-import { dateTime } from "../utils/format";
+import { dateTime, plural } from "../utils/format";
 
 type Reply = { answer: string; citations: { id: string; kind: string; label: string }[]; limitations: string; provider: string; model: string; fallback: boolean; error: string; dropped_citations: number; at: string };
 type Turn = { id: number; question: string; incident: string; reply?: Reply; error?: string };
@@ -41,7 +41,7 @@ export function Analyst() {
     <div className="chat"><section className="card flush"><div className="msgs" aria-live="polite">{turns.length === 0 && <div className="stack"><h2>Start with a question</h2><div className="row">{PROMPTS.map((s) => <button key={s} className="btn" disabled={!incident && /this incident|recommendation/.test(s)} title={!incident && /this incident|recommendation/.test(s) ? "Choose an incident first" : undefined} onClick={() => send(s)}>{s}</button>)}</div></div>}
       {turns.map((t) => <div key={t.id} style={{ display: "contents" }}><div className="msg me">{t.question}</div><div className="msg stack s">{t.error ? <Notice tone="bad">{t.error} <button className="btn sm" onClick={() => { setTurns((all) => all.filter((x) => x.id !== t.id)); send(t.question); }}>Ask again</button></Notice> : !t.reply ? <span className="muted" role="status">Reading evidence…</span> : <>
         <Prose text={t.reply.answer} />{t.reply.citations.length > 0 && <div className="row tight" aria-label="Sources">{t.reply.citations.map((c) => <Link key={c.id} className="cite" style={{ fontFamily: "var(--sans)" }} to={link(c, t.incident)} title={c.id}>{c.label}</Link>)}</div>}
-        <p className="small muted">{t.reply.limitations}{t.reply.error && ` The model failed: ${t.reply.error}.`}{t.reply.dropped_citations > 0 && ` ${t.reply.dropped_citations} unknown citation(s) were removed.`}</p>
+        <p className="small muted">{t.reply.limitations}{t.reply.error && ` The model failed: ${t.reply.error}.`}{t.reply.dropped_citations > 0 && ` ${plural(t.reply.dropped_citations, "unknown citation")} removed.`}</p>
         <div className="row small faint"><span>{t.reply.fallback ? "Offline retrieval" : `${t.reply.provider}: ${t.reply.model}`}, {dateTime(t.reply.at)}</span><button className="btn ghost sm" onClick={() => void navigator.clipboard.writeText(t.reply!.answer).then(() => toast("Answer copied."), () => toast("The browser blocked copying.", true))}><Copy size={14} aria-hidden />Copy</button></div></>}</div></div>)}</div>
       <form className="ask" onSubmit={(e) => { e.preventDefault(); send(text); }}><input className="input" aria-label="Your question" placeholder="Ask about evidence, a runbook or recovery" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} /><button className="btn primary" disabled={text.trim().length < 3 || ask.isPending}><Send size={15} aria-hidden />Ask</button></form></section>
       <aside className="stack"><section className="card stack"><label className="field"><span>Evidence scope</span><select className="input" value={incident} onChange={(e) => setP(e.target.value ? { incident: e.target.value } : {})}><option value="">All recent incidents</option>{list.data?.items.map((i) => <option key={i.id} value={i.id}>{i.ref} {i.title}</option>)}</select></label></section>

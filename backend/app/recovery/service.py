@@ -25,7 +25,7 @@ from ..models import (
 from ..plans.catalog import CATALOG, ROLLBACK_ACTION
 from ..plans.service import LIVE, close_plans, current_approval, load_action, plan_actions
 from ..policies.gateway import authorize_execution
-from ..util import DomainError, new_id, utcnow
+from ..util import DomainError, new_id, plural, utcnow
 from . import verifier
 
 RETRYABLE = {"lab_unavailable"}
@@ -157,7 +157,7 @@ def settle(db: Session, lab: LabClient, incident: Incident, plan: ResponsePlan, 
     if any(s in LIVE for s in states):
         if incident.status == "VERIFYING":
             left = sum(s in LIVE for s in states)
-            transition(db, incident, "AWAITING_APPROVAL", actor, f"{left} action(s) still to complete")
+            transition(db, incident, "AWAITING_APPROVAL", actor, f"{plural(left, 'action')} still to complete")
         return
     if states and all(s == "VERIFIED" for s in states):
         # Re-run every check together: a later action must not have undone an earlier one.

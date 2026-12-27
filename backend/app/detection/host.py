@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Asset, Baseline, Detection, Event, HostFile, Incident, IncidentEvidence
 from ..policies.gateway import scope_entry
-from ..util import new_id, utcnow
+from ..util import new_id, plural, utcnow
 
 VERSION = "host-rules-1"
 WINDOW = timedelta(minutes=10)
@@ -195,13 +195,13 @@ def assess(db: Session, incident: Incident, events: list[Event]) -> tuple[str, s
     if kind == "host_account_compromise":
         return "critical", "Someone got in after repeated wrong passwords.", f"An account on {name} was opened from {', '.join(sources[:3])}. Treat it as compromised until its owner confirms."
     if kind == "login_attack":
-        return "medium", "The attempts were refused, but they are repeated and automated-looking.", f"{len(sources)} address(es) are guessing passwords on {name}. None of these sign-ins worked."
+        return "medium", "The attempts were refused, but they are repeated and automated-looking.", f"{plural(len(sources), 'address is', 'addresses are')} guessing passwords on {name}. None of these sign-ins worked."
     if kind == "host_file_change":
         last = {e.fields["resource"]: e for e in events if e.event_type == "integrity" and e.outcome == "mismatch"}
         gone = sum(e.action == "deleted" for e in last.values())
         many = len(last) >= 10
         return ("critical" if many else "high", "Many approved files changed close together, as ransomware would do." if many else "A file a person approved is no longer the same.",
-                f"{len(last)} approved file(s) on {name} changed{f', {gone} of them deleted' if gone else ''}.")
+                f"{plural(len(last), 'approved file')} on {name} changed{f', {gone} of them deleted' if gone else ''}.")
     if kind == "host_inventory_change":
         items = {e.fields["resource"]: e for e in events if e.event_type == "inventory" and e.outcome == "mismatch"}
         only_ports = all(e.fields["kind"] == "port" for e in items.values())

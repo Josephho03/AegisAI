@@ -88,7 +88,7 @@ export class Radar {
       if (b.tone === "bad") { g.beginPath(); g.arc(x, y, r + 7 + Math.sin(t * 5) * 3, 0, TAU); g.strokeStyle = c(HOT, 0.55); g.stroke(); }
       g.beginPath(); for (let k = 0; k < 4; k++) { const a = (k / 4) * TAU, px = x + Math.sin(a) * r, py = y - Math.cos(a) * r; if (k) g.lineTo(px, py); else g.moveTo(px, py); } g.closePath();
       g.fillStyle = b.tone === "bad" ? c(HOT, 0.3) : "#1b1917"; g.fill(); g.strokeStyle = c(hue, b.tone === "unknown" ? 0.4 : 0.95); g.lineWidth = 1.6; g.stroke();
-      if (this.bodies.length < 13) { g.font = "500 13px 'Hanken Grotesk Variable', sans-serif"; g.textAlign = "center"; g.fillStyle = c(INK, 0.82); g.fillText(b.name.length > 20 ? `${b.name.slice(0, 19)}…` : b.name, x, y + r + 18); }
+      if (this.bodies.length < 13 && R > 190) { g.font = "500 13px 'Hanken Grotesk Variable', sans-serif"; g.textAlign = "center"; g.fillStyle = c(INK, 0.82); g.fillText(b.name.length > 20 ? `${b.name.slice(0, 19)}…` : b.name, x, y + r + 18); }
     }
     g.textAlign = "center"; g.fillStyle = c(INK, 1); g.font = `500 ${Math.round(Math.max(26, R * 0.13))}px 'Saira Variable', sans-serif`; g.fillText(this.center.value, x0, y0 + R * 0.02);
     g.font = "400 13px 'Hanken Grotesk Variable', sans-serif"; g.fillStyle = c(INK, 0.66); g.fillText(this.center.label, x0, y0 + R * 0.02 + 22);
@@ -98,7 +98,8 @@ export class Radar {
     for (const [name, m] of [...this.marks].filter(([, m]) => m.n > m.ok).sort((p, q) => q[1].n - p[1].n).slice(0, 9)) {
       const a = bearing(name), [x, y] = at(a, 1.21);
       if (used.some(([ux, uy]) => Math.abs(ux - x) < 120 && Math.abs(uy - y) < 15)) continue;
-      used.push([x, y]); g.textAlign = Math.sin(a) > 0.25 ? "left" : Math.sin(a) < -0.25 ? "right" : "center"; g.fillStyle = m.alarm ? "#ff8c75" : c(INK, 0.6); g.fillText(name.slice(0, 22), x, y + 4);
+      used.push([x, y]); g.textAlign = Math.sin(a) > 0.25 ? "left" : Math.sin(a) < -0.25 ? "right" : "center"; g.fillStyle = m.alarm ? "#ff8c75" : c(INK, 0.6); const edge = g.textAlign === "left" ? w - x : g.textAlign === "right" ? x : w, fits = Math.min(22, Math.floor((edge - 6) / 7.3)); // 7.3 px a letter in this font
+      if (fits > 5) g.fillText(name.length > fits ? `${name.slice(0, fits - 1)}…` : name, x, y + 4);
     }
   }
 }

@@ -31,6 +31,11 @@ Lab files, accounts and access lists; watched files on real computers; the right
 | Stolen connect code or key | Code works once for 30 minutes; keys are stored hashed and can be disconnected | `test_real_systems.py` |
 | Attacker-chosen account names in sign-in logs | Stored as data with length limits, shown as text, never a policy input | `test_real_systems.py` |
 | Real data sent to an AI provider | Separate opt-in, off by default | `test_real_systems.py` |
+| AI-written search or rule does something else | It can only produce the search language, which is parsed and turned into fixed SQL with bound values; the person sees it and a rule needs a test first | `test_hunting.py` |
+| A stolen password | Optional two-step sign-in. A code works once, and wrong codes are limited | `test_company.py` |
+| One person approving a dangerous action alone | Actions can be set to need two different people | `test_company.py` |
+| Someone leaves the team | Turning off an account ends its sessions at once | `test_company.py` |
+| Alert webhook leaks details | The address must be https and is set in `.env`, not in the console; the message has no evidence or file contents | `test_company.py` |
 | Poisoned model file | SHA-256 checked against the manifest before loading | `test_ai.py` |
 | Secrets sent to a provider | Redaction, explicit opt-in, keys stay on the server | `test_ai.py` |
 
@@ -39,7 +44,9 @@ Lab files, accounts and access lists; watched files on real computers; the right
 - **Rules miss slow attacks** that stay under 10 failures in 10 minutes from one address.
 - **A sensor that is stopped sees nothing.** The console shows *Not reporting* and never treats silence as healthy.
 - **The sensor speaks plain HTTP to your own machine.** Use HTTPS for any other address.
-- **An approver can be wrong or malicious.** One person can approve. There is no two-person rule.
+- **An approver can be wrong or malicious.** One person can approve unless an administrator turns on the two-person rule for that action. It is off by default.
+- **Two-step sign-in keys are stored in the database** as they are, because the server needs them to check codes. Someone who can read the database can make codes. Encrypt the disk and backups.
+- **An administrator can reset anyone's sign-in.** That is written to the audit log.
 - **Evidence can be forged at the source.** An account that may send events can shape an incident's scope. Protected targets and human approval still apply.
 - **A misleading but cited explanation is possible.** Grounding checks that a citation exists, not that it supports the claim. The approver sees the raw difference for this reason.
 - **`demo_auto_approve` removes the human.** It is off by default, only an administrator can enable it, and every other check still applies.

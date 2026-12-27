@@ -70,7 +70,21 @@ await Promise.all([
   shot("evaluation-safety", "/evaluation", 1440, 900, (p) => p.getByRole("tab", { name: "Agent safety" }).click()),
   shot("evaluation-detection", "/evaluation"),
 ]);
-await Promise.all([shot("lab", "/lab"), shot("relationships", `/relationships?incident=${live}`), shot("incident-phone", `/incidents/${live}?tab=response`, 390, 844)]);
+await Promise.all([shot("relationships", `/relationships?incident=${live}`), shot("incident-phone", `/incidents/${live}?tab=response`, 390, 844)]);
+await reset();
+
+// A full intrusion on the attack range, caught while the recording plays, then the screens that search and explain it.
+const { id: intrusion } = await post("/lab/runs", { scenario: "LAB-05", mode: "ai_assisted", seed: 1, inject_failure: false });
+await until(async () => { const r = await get(`/lab/runs/${intrusion}`); return r.incidents.length === 3 && r.incidents.every((i) => i.status === "AWAITING_APPROVAL"); });
+const replay = (at) => async (p) => { const line = p.getByLabel("Position in the recording"); await p.waitForFunction(() => Number(document.querySelector(".scrub input")?.max) > 20); await line.fill(String(Math.round(Number(await line.getAttribute("max")) * at))); await p.getByRole("button", { name: "Continue" }).click(); await p.waitForTimeout(1500); };
+await shot("lab", `/lab?run=${intrusion}`, 1600, 960, replay(0.3));
+await shot("lab-phone", `/lab?run=${intrusion}`, 390, 844, replay(0.3));
+await Promise.all([
+  shot("hijack-range", "/lab?view=hijack", 1440, 900, async (p) => { await p.getByRole("button", { name: "Send it to the AI" }).click(); await p.waitForTimeout(3500); }),
+  shot("hunt", "/hunt?q=outcome%3Afailure"), shot("coverage", "/coverage"),
+  shot("rules", "/rules?new=type%3Aauth+outcome%3Afailure", 1440, 900, async (p) => { await p.getByLabel("Name").fill("Repeated failed sign-ins"); await p.getByRole("button", { name: "Test on past events" }).click(); await p.getByText("On your own events", { exact: false }).waitFor(); }),
+]);
+await shot("wall-attacks", "/wall?view=attacks", 1600, 900, async (p) => { await p.getByRole("button", { name: "8×" }).click(); await p.waitForTimeout(9000); });
 await reset();
 
 // The guide, then a real file on this machine: changed, caught, approved and put back by the real sensor.

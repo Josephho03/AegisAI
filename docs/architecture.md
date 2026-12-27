@@ -67,6 +67,7 @@ Containment, failure and dismissal are left out of the picture. `incidents/state
 | Generated TypeScript client | Hand-written types | Small API. The cost is that types can fall behind the backend |
 | Hosted embeddings | Latent semantic analysis, trained locally | Works offline and is repeatable |
 | Redis queue | PostgreSQL table with row locks | One less service, and a job commits together with the change that caused it |
+| Three.js for the 3D range | A small canvas engine written for this project | One drawing file instead of a large library, and it stays still when a person asks for reduced motion |
 | Rollback at any time | Rollback only after a failed check | Undoing a verified fix would restore the bad state |
 
 Reasons in more depth: [decisions](decisions/).

@@ -34,7 +34,7 @@ Two 2,000-line samples from loghub, downloaded when the benchmark runs and not s
 **Weakness:** the logs have no labels. This shows that the parser and rules work on real records, not how often they are right. The per-computer baseline is not measured here, because it needs weeks of one machine's activity.
 
 ## Response
-Five seeds of each scenario, plus five of LAB-02 with a restore that silently writes the wrong file: 25 runs. A script approves the proposed actions. A run counts as recovered only if the verifier says so. `false_resolutions` counts injected-fault runs that ended as resolved. The five LAB-04 runs count as recovered when nothing changed.
+Five seeds of each scenario, plus five of LAB-02 with a restore that silently writes the wrong file: 30 runs. LAB-05 opens three incidents each time, so there are 40 incidents, and each one is counted. A script approves the proposed actions. A run counts as recovered only if the verifier says so. `false_resolutions` counts injected-fault runs that ended as resolved. The five LAB-04 runs count as recovered when nothing changed.
 
 Times are in tenths of a second because no person is involved. **They show software overhead, not how fast a team would respond**, and must not be compared with human response times.
 

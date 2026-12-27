@@ -29,7 +29,7 @@ from ..models import (
     Sensor,
 )
 from ..plans.catalog import CATALOG, HOST_ACTIONS, LAB_ACTIONS
-from ..util import digest, new_id, utcnow
+from ..util import digest, new_id, plural, utcnow
 
 DEFAULT_POLICY: dict[str, Any] = {
     "enabled_actions": list(LAB_ACTIONS),
@@ -109,7 +109,7 @@ def evaluate(db: Session, workspace_id: str, policy: Policy, proposal: ActionPro
     if not step("not_protected", not protected, "Target is not on the protected list"):
         return deny("PROTECTED_TARGET", f"'{sorted(protected)[0]}' is protected by policy.")
     wanted = scope_entry(proposal.action_type, proposal.target, proposal.params)
-    if not step("task_scope", wanted in task_scope, f"{len(task_scope)} action(s) in this incident's scope"):
+    if not step("task_scope", wanted in task_scope, f"{plural(len(task_scope), 'action')} in this incident's scope"):
         return deny("OUT_OF_SCOPE", "This incident's evidence does not support that action on that target.")
     if proposal.action_type in HOST_ACTIONS:
         code, reason = _host_ready(db, proposal)

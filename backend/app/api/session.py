@@ -16,7 +16,7 @@ from ..detection import anomaly
 from ..jobs.queue import enqueue
 from ..lab_client import LabClient
 from ..models import AuthSession, Job, ModelRecord, User
-from ..util import DomainError, new_id, utcnow
+from ..util import DomainError, new_id, plural, utcnow
 from .deps import Admin, Db, Reader, SignedIn
 from .serialize import row
 
@@ -137,7 +137,7 @@ def settings_status(who: Reader, db: Db) -> dict[str, Any]:
     model = db.scalar(select(ModelRecord).order_by(ModelRecord.created_at.desc()).limit(1))
     return {
         "database": {"ok": True, "detail": "Connected"}, "lab": lab,
-        "queue": {"ok": age < 30, "detail": "Idle" if not waiting else f"{len(waiting)} job(s), oldest {int(age)} s. Is the worker running?" if age >= 30 else f"{len(waiting)} job(s) in progress"},
+        "queue": {"ok": age < 30, "detail": "Idle" if not waiting else f"{plural(len(waiting), 'job')}, oldest {int(age)} s. Is the worker running?" if age >= 30 else f"{plural(len(waiting), 'job')} in progress"},
         "ai": ai_status(), "alerts": alerts.status(),
         "anomaly_model": {"ok": loaded is not None, "record": row(model) if model else None, "detail": loaded[1]["version"] if loaded else "Not trained. Rules still run."},
         "limits": {"plan_ttl_minutes": cfg.plan_ttl_minutes, "session_hours": cfg.session_hours, "max_body_bytes": cfg.max_body_bytes},

@@ -22,7 +22,7 @@ test("10. first sign-in opens the guide once, and a real changed file is repaire
   await expect(guide).toHaveCount(0);
 
   await page.getByRole("button", { name: "My systems", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "My systems" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My systems", exact: true })).toBeVisible();
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "aegis-e2e-"))), state = mkdtempSync(join(tmpdir(), "aegis-e2e-state-")), file = join(folder, "app.conf"), name = `Test computer ${Date.now()}`;
   writeFileSync(file, "require_mfa: true\n");
   await page.getByRole("button", { name: "Connect a computer" }).first().click();

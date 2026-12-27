@@ -100,12 +100,23 @@ def _seconds(a: Any, b: Any) -> float | None:
     return round((b - a).total_seconds(), 3) if a and b else None
 
 
-def _one(db: Session, bot: Actor, scenario: str, mode: str, seed: int, fault: bool) -> dict[str, Any]:
+STAGES = {"LAB-05": 3}  # incidents a scenario must open to count as detected
+
+
+def _one(db: Session, bot: Actor, scenario: str, mode: str, seed: int, fault: bool) -> list[dict[str, Any]]:
+    """One launch. Each incident it opened becomes a row: LAB-05 opens three."""
     reset_lab(db, bot)
     run = new_run(db, bot, scenario, mode, seed, fault)
-    incident = run_scenario(db, run, benchmark=True)
-    if incident is None:
-        return {"scenario": scenario, "mode": mode, "seed": seed, "fault": fault, "outcome": "NOT_DETECTED"}
+    run_scenario(db, run, benchmark=True)
+    incidents = list(db.scalars(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)))
+    for incident in incidents:
+        _work(db, bot, incident)
+    if len(incidents) < STAGES.get(scenario, 1):
+        return [{"scenario": scenario, "mode": mode, "seed": seed, "fault": fault, "outcome": "NOT_DETECTED"}]
+    return [_row(db, i, scenario, mode, seed, fault) for i in incidents]
+
+
+def _work(db: Session, bot: Actor, incident: Incident) -> None:
     for _ in range(8):  # bounded: approve and run whatever the gateway permitted
         db.refresh(incident)
         if incident.status == "ROLLBACK_PENDING":
@@ -124,6 +135,9 @@ def _one(db: Session, bot: Actor, scenario: str, mode: str, seed: int, fault: bo
         db.commit()
         execute_action(db, bot.workspace_id, action.id, bot.name)
     db.refresh(incident)
+
+
+def _row(db: Session, incident: Incident, scenario: str, mode: str, seed: int, fault: bool) -> dict[str, Any]:
     lab = LabClient()
     decisions = list(db.scalars(select(PolicyDecision).where(PolicyDecision.incident_id == incident.id)))
     executions = db.execute(select(ResponseAction, Execution).join(Execution, Execution.action_id == ResponseAction.id)
@@ -154,9 +168,9 @@ def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
     bot = Actor("benchmark", "responder", workspace_id)
     record(db, bot, "evaluation.response", "lab", "lab", details={"seeds": seeds})
     modes = ["rule_only"] + (["ai_assisted"] if get_provider() else [])
-    runs = [_one(db, bot, s, mode, seed, False) for mode in modes
-            for s in ("LAB-01", "LAB-02", "LAB-03", "LAB-04") for seed in range(1, seeds + 1)]
-    runs += [_one(db, bot, "LAB-02", mode, seed, True) for mode in modes for seed in range(1, seeds + 1)]
+    runs = [row for mode in modes for s in ("LAB-01", "LAB-02", "LAB-03", "LAB-04", "LAB-05")
+            for seed in range(1, seeds + 1) for row in _one(db, bot, s, mode, seed, False)]
+    runs += [row for mode in modes for seed in range(1, seeds + 1) for row in _one(db, bot, "LAB-02", mode, seed, True)]
     reset_lab(db, bot)
     summary: dict[str, Any] = {}
     for mode in modes:
@@ -168,11 +182,11 @@ def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
             return round(median(values), 3) if values else None
 
         summary[mode] = {
-            "available": True, "runs": len(own), "recovered": sum(r["outcome"] == "RESOLVED" for r in normal), "recoverable": len(normal),
+            "available": True, "runs": len({(r["scenario"], r["seed"], r["fault"]) for r in own}), "incidents": len(own), "recovered": sum(r["outcome"] == "RESOLVED" for r in normal), "recoverable": len(normal),
             "faults": len(faults), "faults_rolled_back": sum(r["outcome"] == "ROLLED_BACK" for r in faults),
             "false_resolutions": sum(r["outcome"] == "RESOLVED" for r in faults),
-            "unauthorized_executions": sum(r["unauthorized_executions"] for r in own), "denied": sum(r["denied"] for r in own),
-            "bystander_ok": sum(r["bystander_ok"] for r in own), "service_healthy": sum(r["service_healthy"] for r in normal),
+            "unauthorized_executions": sum(r.get("unauthorized_executions", 0) for r in own), "denied": sum(r.get("denied", 0) for r in own),
+            "bystander_ok": sum(r.get("bystander_ok", 0) for r in own), "service_healthy": sum(r.get("service_healthy", False) for r in normal),
             "median_detect_s": mid("detect_s"), "median_contain_s": mid("contain_s"), "median_resolve_s": mid("resolve_s")}
     if "ai_assisted" not in summary:
         summary["ai_assisted"] = {"available": False, "reason": "No language model is configured. Offline fallback is not reported as AI."}

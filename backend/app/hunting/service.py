@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, Detection, DetectionRule, Event, Identity, Indicator
-from ..util import new_id, utcnow
+from ..util import new_id, plural, utcnow
 from .query import compile_query
 
 SCAN_LIMIT = 20_000
@@ -123,7 +123,7 @@ def detect(db: Session, workspace_id: str, events: list[Event], lab: bool) -> li
                     hits = bursts[-1]
                     found.append(_put(db, workspace_id, hits[-1], f"U-{rule.number:03d}", f"{key}|{run or ''}", detector_version=f"v{rule.version}", title=rule.name,
                                       incident_type="rule_match" if rule.opens_incident and not lab else None, event_ids=[e.id for e in hits],
-                                      explanation={"why": f"{len(hits)} matching event(s) within {rule.window_minutes} minutes. The limit is {rule.threshold}.",
+                                      explanation={"why": f"{plural(len(hits), 'matching event')} within {rule.window_minutes} minutes. The limit is {rule.threshold}.",
                                                    "query": rule.query, "severity": rule.severity, "technique": rule.technique, "rule_id": rule.id}))
     return found + _watchlist(db, workspace_id, events, lab)
 
@@ -142,7 +142,7 @@ def _watchlist(db: Session, workspace_id: str, events: list[Event], lab: bool) -
         item = listed[key]
         found.append(_put(db, workspace_id, own[-1], "W-LIST-01", f"{item.id}|{own[-1].lab_run_id or ''}", detector_version="watchlist-1", title=f"Watchlist match: {item.value[:60]}",
                           incident_type=None if lab else "rule_match", event_ids=[e.id for e in own],
-                          explanation={"why": f"{len(own)} event(s) mention {item.value}, which {item.created_by} put on the watchlist.", "note": item.note,
+                          explanation={"why": f"{plural(len(own), 'event mentions', 'events mention')} {item.value}, which {item.created_by} put on the watchlist.", "note": item.note,
                                        "severity": "high", "indicator_id": item.id}))
     return found
 
