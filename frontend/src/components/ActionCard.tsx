@@ -16,7 +16,7 @@ export function useAct(success?: string) {
   });
 }
 
-function Approve({ action, onClose }: { action: Action; onClose: () => void }) {
+export function Approve({ action, onClose }: { action: Action; onClose: () => void }) {
   const [reason, setReason] = useState(""), [run, setRun] = useState(true);
   const act = useAct(run ? "Approved. The worker is running it now." : "Approved. It has not run yet.");
   const ok = reason.trim().length >= 3;

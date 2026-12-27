@@ -7,6 +7,8 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
+from ..ai.briefing import write
+from ..auth.service import limiter
 from ..detection import anomaly
 from ..detection.features import split_windows, window_features
 from ..incidents.state import ACTIVE
@@ -103,6 +105,12 @@ def overview(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") ->
 
 
 _range = range
+
+
+@router.post("/briefing")
+def briefing(who: Reader, db: Db) -> dict[str, Any]:
+    limiter.check(f"assist:{who.user_id}", 20, 60)
+    return write(db, who.workspace_id, who.is_lab, 24)
 
 
 def _briefing(active: list[Incident], resolved: list[Incident], denied: int, assets: list[Asset]) -> dict[str, Any]:

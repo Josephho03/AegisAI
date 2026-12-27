@@ -1,4 +1,5 @@
 import "@fontsource-variable/hanken-grotesk/index.css";
+import "@fontsource-variable/saira/standard.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./design/app.css";
 import { StrictMode } from "react";

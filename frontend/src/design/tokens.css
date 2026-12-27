@@ -1,6 +1,4 @@
-/* Engraved shield: warm graphite, ivory ink, brass for what you can act on, jade only for what is proven. */
-/* Marcellus draws zero like a capital O, so digits come from the text face. */
-@font-face { font-family: "Marcellus Letters"; font-weight: 400; font-display: swap; src: url("@fontsource/marcellus/files/marcellus-latin-400-normal.woff2") format("woff2"); unicode-range: U+0-2F, U+3A-FF, U+2000-206F; }
+/* Operations room: warm graphite, ivory ink. Brass is what you can act on, vermilion is the intruder, jade only what is proven. */
 
 :root {
   color-scheme: dark;
@@ -10,8 +8,8 @@
   --accent: #dcb46c; --accent-hot: #efcd8f; --accent-ink: #221806; --blue: #9dbdec;
   --critical: #f47e6e; --warning: #eeb164; --success: #66cba4; --info: #9dbdec;
   --chart-1: #4f8fe0; --chart-2: #d1762a; --chart-3: #23a37a; --grid: #2b2824;
-  --glow: 220 180 108;
-  --display: "Marcellus Letters", "Hanken Grotesk Variable", Georgia, serif; --sans: "Hanken Grotesk Variable", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --r-card: 6px; --r-control: 5px;
+  --glow: 220 180 108; --hostile: #ff5f42; --hostile-rgb: 255 95 66; --proof-rgb: 102 203 164;
+  --display: "Saira Variable", "Hanken Grotesk Variable", system-ui, sans-serif; --sans: "Hanken Grotesk Variable", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r-card: 4px; --r-control: 4px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

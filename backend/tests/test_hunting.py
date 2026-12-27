@@ -282,3 +282,21 @@ def test_the_gateway_refuses_a_restore_of_the_wrong_kind_even_when_it_is_in_scop
         wish = ActionProposal(action_type=action, target=target, params={"baseline_id": base}, rationale="x")
         got = evaluate(db, "ws-lab", active_policy(db, "ws-lab"), wish, [scope_entry(action, target, {"baseline_id": base})])
         assert (got.effect, got.code) == ("deny", "UNKNOWN_TARGET")
+
+
+def test_the_briefing_drops_what_the_facts_do_not_say():
+    from app.ai.briefing import Briefing, Sentence
+    api = Api("responder")
+    inc = start(api, "LAB-02")
+    plain = api.post("/briefing").json()
+    assert plain["fallback"] and inc["ref"] in plain["sentences"][0]["text"] and plain["sentences"][0]["incident_id"] == inc["id"]
+    providers.override = Model(Briefing(sentences=[
+        Sentence(text=f"{inc['ref']} is waiting for approval.", facts=["F1"]),
+        Sentence(text="There were 9999 attacks.", facts=["F1"]),
+        Sentence(text="INC-0042 is worse.", facts=["F1"]),
+        Sentence(text="All is well.", facts=[]),
+        Sentence(text="Look at the portal.", facts=["F1", "F99"])]))
+    got = api.post("/briefing").json()
+    assert not got["fallback"] and [s["text"] for s in got["sentences"]] == [f"{inc['ref']} is waiting for approval."] and len(got["dropped"]) == 4
+    providers.override = Model(Briefing(sentences=[Sentence(text="All is well.", facts=[])]))
+    assert api.post("/briefing").json()["fallback"]
