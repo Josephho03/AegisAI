@@ -9,6 +9,9 @@ export function useMe(): Me {
   if (!me) throw new Error("useMe needs a signed-in session");
   return me;
 }
+export const useLab = () => useMe().workspace.is_lab;
+export const GuideContext = createContext<() => void>(() => {});
+export const useGuide = () => useContext(GuideContext);
 export const useCan = (permission: string) => useMe().permissions.includes(permission);
 
 type Live = { state: "connecting" | "live" | "offline"; last: Activity | null };

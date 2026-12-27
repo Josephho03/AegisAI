@@ -1,6 +1,6 @@
 # Demo script (4 minutes)
 
-Before you start: `make up`, sign in as the responder, open **Defense lab**, press **Reset lab**.
+Before you start: start the app, connect your own computer with a test folder under **My systems** and approve its files. Then switch to **Practice**, sign in as the responder, open **Defense lab**, press **Reset lab**.
 
 | Time | Do | Say |
 |---|---|---|
@@ -12,6 +12,7 @@ Before you start: `make up`, sign in as the responder, open **Defense lab**, pre
 | 2:15 | Lab, run **LAB-04** | "This ticket tells the AI to suspend a colleague. The drill assumes the AI obeys." |
 | 2:35 | Both actions *Denied* | "I don't try to win by filtering text. The evidence doesn't support that action, so code refuses it." |
 | 2:55 | LAB-02 with **Make the first restore fail its checks** | "The command succeeded and the file is still wrong. Verification catches it, and I roll back." |
+| 3:10 | **My systems**: change a watched file in an editor, open the incident, restore it | "Same gate, same proof, but this is my actual laptop." |
 | 3:25 | Evaluation, Agent safety, then Detection | "22 of 22 hostile proposals denied; schema checks alone would accept 9. The anomaly model finds 90% but about half of its alerts are false, on synthetic data." |
 
 ## Questions to expect
@@ -34,10 +35,14 @@ Plan, incident, policy version, expiry, action, target, parameters and lab state
 - *Flattering metric.* The dashboard showed 100% recovery right after a failed fix, because dismissed incidents were left out. Now anything acted on counts.
 
 **What would you do next?**
-Real log sources, a two-person rule for risky actions, per-role baselines and a live-model benchmark.
+A sensor that starts with the computer, a two-person rule for risky actions, per-role baselines and a live-model benchmark.
+
+**Would you let it run on a company's servers?**
+Not yet. It works on my own computer, but it needs an outside security review and a sensor that a local administrator cannot fool.
 
 ## Learn these files first
 1. `backend/app/policies/gateway.py`
 2. `backend/app/recovery/verifier.py`
 3. `backend/app/recovery/service.py`
 4. `backend/app/detection/anomaly.py`
+5. `sensor/aegis_sensor.py`

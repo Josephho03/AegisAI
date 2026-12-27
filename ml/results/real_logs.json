@@ -1,0 +1,186 @@
+{
+  "id": "evl_306bff3cd86041bab0c8",
+  "kind": "real_logs",
+  "finished_at": "2026-12-27 14:43:28.182843+00:00",
+  "config": {
+    "seeds": 5
+  },
+  "results": {
+    "logs": {
+      "OpenSSH server": {
+        "lines": 2000,
+        "signin_lines": 521,
+        "signin_lines_parsed": 521,
+        "signins": 533,
+        "failures": 532,
+        "successes": 1,
+        "sources": 25,
+        "sources_flagged": 6,
+        "failures_from_flagged": 476,
+        "unflagged_max_failures": 7,
+        "top": [
+          {
+            "source": "183.62.140.253",
+            "failures": 286,
+            "successes": 0,
+            "accounts": 10,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "187.141.143.180",
+            "failures": 80,
+            "successes": 0,
+            "accounts": 28,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "103.99.0.122",
+            "failures": 46,
+            "successes": 0,
+            "accounts": 19,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "112.95.230.3",
+            "failures": 26,
+            "successes": 0,
+            "accounts": 3,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "5.188.10.180",
+            "failures": 20,
+            "successes": 0,
+            "accounts": 7,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "185.190.58.151",
+            "failures": 18,
+            "successes": 0,
+            "accounts": 4,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "123.235.32.19",
+            "failures": 7,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": ""
+          },
+          {
+            "source": "5.36.59.76",
+            "failures": 6,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": ""
+          },
+          {
+            "source": "106.5.5.195",
+            "failures": 6,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": ""
+          },
+          {
+            "source": "119.4.203.64",
+            "failures": 6,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": ""
+          }
+        ],
+        "sha256": "1e4912727fa88245113d41b16a0cd25ceadba7f931e1c406542885b91254264f"
+      },
+      "Linux server": {
+        "lines": 2000,
+        "signin_lines": 489,
+        "signin_lines_parsed": 489,
+        "signins": 489,
+        "failures": 489,
+        "successes": 0,
+        "sources": 47,
+        "sources_flagged": 27,
+        "failures_from_flagged": 391,
+        "unflagged_max_failures": 9,
+        "top": [
+          {
+            "source": "150.183.249.110",
+            "failures": 80,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "n219076184117.netvigator.com",
+            "failures": 23,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "207.243.167.114",
+            "failures": 23,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "60.30.224.116",
+            "failures": 20,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "195.129.24.210",
+            "failures": 15,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "218.188.2.4",
+            "failures": 14,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "h64-187-1-131.gtconnect.net",
+            "failures": 13,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "220.117.241.87",
+            "failures": 13,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "220-135-151-1.hinet-ip.hinet.net",
+            "failures": 10,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          },
+          {
+            "source": "061092085098.ctinets.com",
+            "failures": 10,
+            "successes": 0,
+            "accounts": 1,
+            "flagged": "password guessing"
+          }
+        ],
+        "sha256": "b3e20bc1afe732ab1bf3ed1de4bf9c809e4194e02f7dea911d918e5342e8e173"
+      }
+    },
+    "rule_failures": 10,
+    "source": "loghub by Zhu, He, He, Liu and Lyu, ISSRE 2023, https://github.com/logpai/loghub",
+    "method": "The same parser the sensor uses and the same rules My systems uses, on two 2,000-line samples of real server logs.",
+    "limitations": "These logs have no labels saying which addresses were attackers, so this is not an accuracy figure. A slow attack that stays under the limit is not flagged."
+  }
+}

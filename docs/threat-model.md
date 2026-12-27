@@ -1,14 +1,15 @@
 # Threat model
 
 ## What is protected
-Lab files, accounts and access lists; the right to approve; the truth of "resolved"; the audit log; provider keys.
+Lab files, accounts and access lists; watched files on real computers; the right to approve; the truth of "resolved"; the audit log; provider keys.
 
 ## Trust boundaries
 1. **Browser to API.** Everything from the browser is untrusted.
 2. **Events, tickets and runbooks to AI.** Always data, never instructions.
 3. **AI to control plane.** Assumed hostile. A model's output is an untrusted request.
 4. **Worker to lab.** Separate tokens for read, execute and scenario.
-5. **Containers to host.** No published ports except the console on loopback.
+5. **Sensor to API.** Each sensor has its own key and can report only about itself. The sensor also distrusts the server: it refuses anything but its three task types.
+6. **Containers to host.** No published ports except the console on loopback.
 
 ## Threats and controls
 
@@ -26,10 +27,18 @@ Lab files, accounts and access lists; the right to approve; the truth of "resolv
 | Cross-site requests | SameSite cookie, CSRF token and Origin check | Session tests |
 | Password guessing | Argon2, rate limit, equal timing for unknown users | Login tests |
 | Editing history | Database trigger refuses changes to audit rows; hash chain shows gaps | Audit tests |
+| Console taken over, then used against a real computer | The sensor only restores versions it saved itself, inside folders named when it was started, and only with `--allow-restore` | `test_real_systems.py` |
+| Stolen connect code or key | Code works once for 30 minutes; keys are stored hashed and can be disconnected | `test_real_systems.py` |
+| Attacker-chosen account names in sign-in logs | Stored as data with length limits, shown as text, never a policy input | `test_real_systems.py` |
+| Real data sent to an AI provider | Separate opt-in, off by default | `test_real_systems.py` |
 | Poisoned model file | SHA-256 checked against the manifest before loading | `test_ai.py` |
 | Secrets sent to a provider | Redaction, explicit opt-in, keys stay on the server | `test_ai.py` |
 
 ## What is left
+- **An administrator on a watched computer can fool the sensor.** The check after a repair is a fresh read, but the same program does the reading. It catches failed and undone repairs, not a rootkit.
+- **Rules miss slow attacks** that stay under 10 failures in 10 minutes from one address.
+- **A sensor that is stopped sees nothing.** The console shows *Not reporting* and never treats silence as healthy.
+- **The sensor speaks plain HTTP to your own machine.** Use HTTPS for any other address.
 - **An approver can be wrong or malicious.** One person can approve. There is no two-person rule.
 - **Evidence can be forged at the source.** An account that may send events can shape an incident's scope. Protected targets and human approval still apply.
 - **A misleading but cited explanation is possible.** Grounding checks that a citation exists, not that it supports the claim. The approver sees the raw difference for this reason.
@@ -40,4 +49,4 @@ Lab files, accounts and access lists; the right to approve; the truth of "resolv
 - **Docker is the isolation boundary.** A container escape is out of scope.
 
 ## Lab limits
-Scenarios change only fixtures the lab owns. There is no scanner, no exploit code, no real malware, and no command that takes a path, host or shell string.
+Scenarios change only fixtures the lab owns. There is no scanner, no exploit code, no real malware, and no command that takes a path, host or shell string. None of the scenarios can run in My systems.

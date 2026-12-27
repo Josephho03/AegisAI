@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, post } from "../api/client";
 import type { LabRun, LabRunDetail, LabState, Mode, Paged, Scenarios } from "../api/types";
-import { useCan, useLive } from "../app/session";
+import { useCan, useLab, useLive } from "../app/session";
 import { useAct } from "../components/ActionCard";
 import { EventTimeline } from "../components/Evidence";
+import { SwitchSpace } from "../components/Spaces";
 import { Chip, Empty, Load, Modal, Notice, PageHead, Segmented, Status } from "../components/ui";
 import { dateTime, MODE, readable, sentence, short, time } from "../utils/format";
 
@@ -49,6 +50,10 @@ async function resetLab() {
 }
 
 export function Lab() {
+  return useLab() ? <LabPage /> : <><PageHead title="Defense lab" /><div className="card"><SwitchSpace to="lab">Staged attacks only ever run against the pretend company.</SwitchSpace></div></>;
+}
+
+function LabPage() {
   const [p, setP] = useSearchParams(), can = useCan("lab"), { last } = useLive();
   const [scenario, setScenario] = useState("LAB-02"), [mode, setMode] = useState<Mode>("ai_assisted"), [seed, setSeed] = useState("1"), [fail, setFail] = useState(false), [resetting, setResetting] = useState(false);
   const q = useQuery({ queryKey: ["lab"], queryFn: () => api<Scenarios>("/lab/scenarios"), refetchInterval: 10_000 });

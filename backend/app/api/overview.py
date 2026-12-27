@@ -91,6 +91,7 @@ def overview(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") ->
         "generated_at": now.isoformat(), "range": range,
         "kpis": {
             "assets": len(assets), "assets_unhealthy": sum(a.health in ("degraded", "unhealthy") for a in assets),
+            "assets_unknown": sum(a.health == "unknown" for a in assets),
             "active": len(active), "active_high": sum(i.severity in ("high", "critical") for i in active),
             "mttc_seconds": round(sum(contained) / len(contained), 1) if contained else None, "mttc_n": len(contained),
             "recovery_rate": round(len(resolved) / len(finished), 4) if finished else None, "recovery_n": len(finished),
@@ -111,6 +112,9 @@ def _briefing(active: list[Incident], resolved: list[Incident], denied: int, ass
     for a in assets:
         if a.health in ("degraded", "unhealthy"):
             lines.append({"text": f"{a.name} is {a.health} compared with its approved state.", "asset_id": a.id})
+    quiet = [a.name for a in assets if a.health == "unknown"]
+    if quiet:
+        lines.append({"text": f"Nothing can be said about {', '.join(quiet[:3])}{' and others' if len(quiet) > 3 else ''}: not reporting, or not approved yet."})
     if resolved:
         lines.append({"text": f"{len(resolved)} incident(s) in this period ended with verified recovery."})
     if denied:

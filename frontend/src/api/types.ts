@@ -1,5 +1,6 @@
 export type Paged<T> = { items: T[]; total: number; page: number };
-export type Me = { email: string; name: string; role: string; permissions: string[]; csrf_token: string; workspace: string };
+export type Me = { email: string; name: string; role: string; permissions: string[]; csrf_token: string; workspace: Space; workspaces: Space[]; guide_seen: boolean };
+export type Space = { id: string; name: string; is_lab: boolean };
 export type Mode = "manual" | "rule_only" | "ai_assisted";
 
 export type IncidentRow = {
@@ -12,7 +13,7 @@ export type Decision = { id: string; effect: string; code: string; reason: strin
 export type Action = {
   id: string; plan_id: string; title: string; action_type: string; target: string; params: Record<string, string>; rationale: string; proposed_by: string; status: string;
   action_hash: string | null; state_hash: string | null;
-  preview: { diff?: string[]; effect?: string; preconditions?: string[]; checks?: string[]; rollback?: string; captured_at?: string };
+  preview: { label?: string; diff?: string[]; effect?: string; preconditions?: string[]; checks?: string[]; rollback?: string; captured_at?: string };
   decision: Decision | null; approval: { actor: string; decision: string; reason: string; created_at: string } | null;
   execution: { id: string; status: string; error: string; attempt: number; duration_ms: number | null; pre_state_hash: string | null; post_state_hash: string | null; finished_at: string | null } | null;
   checks: Check[];
@@ -44,7 +45,7 @@ export type Audit = { id: number; at: string; actor: string; role: string; actio
 export type Activity = { id: number; kind: string; message: string; incident_id: string | null; lab_run_id: string | null; at: string; data: Record<string, unknown> };
 export type Overview = {
   generated_at: string;
-  kpis: { assets: number; assets_unhealthy: number; active: number; active_high: number; mttc_seconds: number | null; mttc_n: number; recovery_rate: number | null; recovery_n: number; denied_actions: number };
+  kpis: { assets: number; assets_unhealthy: number; assets_unknown: number; active: number; active_high: number; mttc_seconds: number | null; mttc_n: number; recovery_rate: number | null; recovery_n: number; denied_actions: number };
   series: { t: string; events: number; signals: number; incidents: number }[]; severity: Record<string, number>;
   lifecycle: { stage: string; label: string; count: number }[]; priority: IncidentRow[]; activity: Activity[];
   briefing: { lines: { text: string; incident_id?: string; asset_id?: string }[]; source: string };
@@ -66,4 +67,8 @@ export type Graph = { nodes: { id: string; kind: string; label: string; degree: 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each benchmark stores its own result shape
 export type Evaluation = { id: string; kind: string; status: string; error: string; created_at: string; finished_at: string | null; results: any };
 export type Service = { ok: boolean; detail: string };
-export type Status = { database: Service; lab: Service; queue: Service; anomaly_model: Service; ai: { mode: string; provider: string; model: string; available: boolean; detail: string; external?: boolean }; limits: Record<string, number>; capabilities: Record<string, boolean>; demo_mode: boolean };
+export type Status = { database: Service; lab: Service; queue: Service; anomaly_model: Service; ai: { mode: string; provider: string; model: string; available: boolean; detail: string; external?: boolean }; limits: Record<string, number>; capabilities: Record<string, boolean>; demo_mode: boolean; live_ai: boolean; github_token: boolean };
+export type Computer = { id: string; asset_id: string; name: string; state: "online" | "offline" | "waiting" | "revoked"; platform: string; version: string; folders: string[]; allow_restore: boolean; sources: { signins?: string; error?: string }; last_seen: string | null; health: string; counts: { files: number; approved: number; changed: number; new: number } };
+export type Repository = { asset_id: string; name: string; health: string; checked_at: string | null; error: string; approved: boolean; findings: { key: string; label: string; value: string; state: "good" | "advice" | "info" | "unknown" }[]; drift: { field: string; key: string }[] };
+export type Systems = { computers: Computer[]; repositories: Repository[]; github_token: boolean };
+export type HostFile = { id: string; path: string; size: number; state: "new" | "changed" | "deleted" | "approved"; live_hash: string | null; approved_hash: string | null; version: number | null; approved_by: string | null; observed_at: string };

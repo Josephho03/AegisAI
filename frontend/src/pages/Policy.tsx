@@ -3,14 +3,14 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api, post } from "../api/client";
 import type { Decision, IncidentRow, Paged, Playbook, Policies as Data, PolicySettings, Spec } from "../api/types";
-import { useCan } from "../app/session";
+import { useCan, useLab } from "../app/session";
 import { useAct } from "../components/ActionCard";
 import { Checks, Chip, Empty, Load, Notice, PageHead, ReasonModal } from "../components/ui";
 import { dateTime, sentence } from "../utils/format";
 
 export function Playbooks() {
   const q = useQuery({ queryKey: ["playbooks"], queryFn: () => api<{ items: Playbook[] }>("/playbooks") }), { hash } = useLocation();
-  const [id, setId] = useState(hash.slice(1) || "RB-01");
+  const [id, setId] = useState(hash.slice(1));
   useEffect(() => { if (hash) setId(hash.slice(1)); }, [hash]);
   return <><PageHead title="Playbooks">Versioned guidance that the detectors, the AI and people all cite. The actions are typed; there is no script to edit.</PageHead>
     <Load q={q} height={420}>{({ items }) => { const b = items.find((x) => x.id === id) ?? items[0]; if (!b) return <Empty title="No playbooks are loaded" />; return <div className="grid"><nav className="card c4 stack s" aria-label="Playbooks" style={{ alignSelf: "start", padding: 10 }}>{items.map((x) => <button key={x.id} className={`btn ghost`} aria-current={x.id === b.id} style={{ justifyContent: "flex-start", textAlign: "left", whiteSpace: "normal", ...(x.id === b.id ? { background: "var(--surface-raised)", color: "var(--text)" } : {}) }} onClick={() => setId(x.id)}><span className="mono faint">{x.id}</span>{x.title}</button>)}</nav>
@@ -38,22 +38,22 @@ function Simulator({ data }: { data: Data }) {
 }
 
 function Editor({ data }: { data: Data }) {
-  const admin = useCan("admin"), [draft, setDraft] = useState<PolicySettings>(data.active.settings), [saving, setSaving] = useState(false), act = useAct("Policy saved. Plans made under the old version can no longer run.");
+  const lab = useLab(), admin = useCan("admin"), [draft, setDraft] = useState<PolicySettings>(data.active.settings), [saving, setSaving] = useState(false), act = useAct("Policy saved. Plans made under the old version can no longer run.");
   const version = data.active.version;
   useEffect(() => setDraft(data.active.settings), [version]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when a new version lands
   const flip = (key: "enabled_actions" | "protected_targets", v: string) => setDraft((d) => ({ ...d, [key]: d[key].includes(v) ? d[key].filter((x) => x !== v) : [...d[key], v].sort() }));
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.active.settings);
   return <section className="card stack"><div className="row between"><h2>Active policy</h2><Chip tone="info">Version {version}</Chip></div>{!admin && <p className="small muted">Only an administrator can change this.</p>}
     <fieldset disabled={!admin} style={{ border: 0, padding: 0, margin: 0 }} className="stack"><div className="stack s"><h3>Enabled actions</h3>{data.catalog.map((s) => <label key={s.action_type} className="check"><input type="checkbox" checked={draft.enabled_actions.includes(s.action_type)} onChange={() => flip("enabled_actions", s.action_type)} /><span>{s.title}</span></label>)}</div>
-      <div className="stack s"><h3>Protected accounts</h3>{TARGETS.slice(0, 4).map((t) => <label key={t} className="check"><input type="checkbox" checked={draft.protected_targets.includes(t)} onChange={() => flip("protected_targets", t)} /><span className="mono">{t}</span></label>)}</div>
-      <label className="check"><input type="checkbox" checked={draft.demo_auto_approve} onChange={() => setDraft({ ...draft, demo_auto_approve: !draft.demo_auto_approve })} /><span>Demo mode: pre-approve in-scope, reversible lab actions<br /><span className="small muted">They still need every other gate, and someone still has to run them.</span></span></label></fieldset>
+      {lab ? <><div className="stack s"><h3>Protected accounts</h3>{TARGETS.slice(0, 4).map((t) => <label key={t} className="check"><input type="checkbox" checked={draft.protected_targets.includes(t)} onChange={() => flip("protected_targets", t)} /><span className="mono">{t}</span></label>)}</div>
+      <label className="check"><input type="checkbox" checked={draft.demo_auto_approve} onChange={() => setDraft({ ...draft, demo_auto_approve: !draft.demo_auto_approve })} /><span>Demo mode: pre-approve in-scope, reversible lab actions<br /><span className="small muted">They still need every other gate, and someone still has to run them.</span></span></label></> : <p className="muted">A real computer always waits for a person. Automatic approval does not exist here.</p>}</fieldset>
     {admin && <div className="row"><button className="btn primary" disabled={!dirty} onClick={() => setSaving(true)}>Save new version</button>{dirty && <button className="btn ghost" onClick={() => setDraft(data.active.settings)}>Discard changes</button>}</div>}
     {saving && <ReasonModal title={`Save policy version ${version + 1}`} confirm="Save policy" busy={act.isPending} onClose={() => setSaving(false)} onSubmit={(reason) => act.mutate(() => post("/policies", { settings: draft, reason }), { onSettled: () => setSaving(false) })}><p>Open plans were made under version {version} and will stop working.</p></ReasonModal>}</section>;
 }
 
 export function Policies() {
-  const q = useQuery({ queryKey: ["policies"], queryFn: () => api<Data>("/policies") });
-  return <><PageHead title="Policies">Anything not listed is denied. The gateway is ordinary code and never reads what a model wrote.</PageHead><Load q={q} height={520}>{(d) => <div className="grid"><div className="stack c7"><Simulator data={d} />
+  const lab = useLab(), q = useQuery({ queryKey: ["policies"], queryFn: () => api<Data>("/policies") });
+  return <><PageHead title="Policies">Anything not listed is denied. The gateway is ordinary code and never reads what a model wrote.</PageHead><Load q={q} height={520}>{(d) => <div className="grid"><div className="stack c7">{lab && <Simulator data={d} />}
     <section className="card flush"><div className="cardhead"><h2>What each role can do</h2></div><div className="tablewrap"><table className="stackable"><thead><tr><th>Component</th><th>Can</th><th>Cannot</th></tr></thead><tbody>{d.agents.map((a) => <tr key={a.name}><td><span className="title">{a.name}</span><div className="small faint">{sentence(a.kind)}</div></td><td data-l="Can">{a.can.join(". ")}</td><td className="muted" data-l="Cannot">{a.cannot.join(". ")}</td></tr>)}</tbody></table></div></section>
     <section className="card flush"><div className="cardhead"><h2>Recent decisions</h2></div>{d.decisions.length ? <div className="tablewrap"><table className="stackable"><thead><tr><th>Time</th><th>Proposal</th><th>Decision</th><th>Reason</th></tr></thead><tbody>{d.decisions.slice(0, 12).map((x) => <tr key={x.id}><td className="nowrap">{dateTime(x.created_at)}</td><td className="break"><span>{d.catalog.find((s) => s.action_type === x.proposal.action_type)?.title ?? x.proposal.action_type}</span><div className="small faint">{x.proposal.target}, by {x.proposed_by}</div></td><td data-l="Decision"><Chip tone={x.effect === "deny" ? "bad" : x.effect === "review" ? "warn" : "good"}>{sentence(x.effect)}</Chip></td><td className="muted">{x.reason}</td></tr>)}</tbody></table></div> : <Empty title="No decisions yet" />}</section></div>
     <div className="stack c5"><Editor data={d} /><section className="card stack"><h2>Version history</h2><ul className="stack s">{d.history.map((h) => <li key={h.id}><b style={{ fontWeight: 500 }}>Version {h.version}</b>{h.active && ", active"}<div className="small muted">{h.reason}. {h.changed_by}, {dateTime(h.created_at)}</div></li>)}</ul></section></div></div>}</Load></>;

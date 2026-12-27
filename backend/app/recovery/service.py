@@ -13,6 +13,7 @@ from ..lab_client import LabClient
 from ..models import (
     Asset,
     Execution,
+    HostFile,
     Identity,
     Incident,
     ResponseAction,
@@ -28,6 +29,11 @@ from ..util import DomainError, new_id, utcnow
 from . import verifier
 
 RETRYABLE = {"lab_unavailable"}
+
+
+def _where(db: Session, target: str) -> str:
+    """The path of a real file, or the lab's own name for its target."""
+    return db.scalar(select(HostFile.path).where(HostFile.id == target)) or target
 
 
 def sync_lab_state(db: Session, workspace_id: str, lab: LabClient | None = None) -> None:
@@ -77,7 +83,7 @@ def execute_action(db: Session, workspace_id: str, action_id: str, actor_name: s
                               status="RUNNING", started_at=utcnow())
         db.add(execution)
         action.status = "EXECUTING"
-        transition(db, incident, "EXECUTING", worker, f"{CATALOG[action.action_type].title} on {action.target}")
+        transition(db, incident, "EXECUTING", worker, f"{CATALOG[action.action_type].title} on {_where(db, action.target)}")
         db.commit()  # durable intent: a restarted worker replays the same idempotency key
     elif execution.status != "RUNNING":
         return "skipped: already executed"

@@ -6,6 +6,7 @@ ENV UV_COMPILE_BYTECODE=1 PYTHONUNBUFFERED=1 PATH=/srv/backend/.venv/bin:$PATH
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-cache
 COPY backend/ ./
+COPY sensor/ /srv/sensor/
 COPY knowledge/ /srv/knowledge/
 RUN mkdir -p /srv/ml/artifacts /srv/ml/results && chown -R aegis /srv/ml
 USER aegis

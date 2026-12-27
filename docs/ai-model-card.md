@@ -44,5 +44,11 @@ Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by r
 
 On the Claude API adapter, refused requests may be retried by a fallback model, because security text can trigger safety filters. The model that actually answered is recorded. Check the provider's data-retention terms before sending anything that is not synthetic.
 
+Data from My systems is not sent to an external provider unless `AEGIS_AI_ALLOW_LIVE_DATA=true`, which is off by default.
+
+## 5. A real computer's own baseline (`M-HOST-01`)
+
+Compares each hour's sign-in activity with that computer's own median and spread, after 72 active hours. Simple on purpose: an Isolation Forest was tried first and missed the first attack on a quiet machine, because features that never vary give it nothing to split on. It has been tested on constructed activity only, so its false-alarm rate on real machines is **unmeasured**.
+
 ## Feedback and retraining
 Analysts can mark findings as useful or not. This is stored and never used automatically. Automatic retraining would let an attacker teach the system what "normal" is.

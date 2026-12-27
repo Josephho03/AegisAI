@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { api, ApiError, setCsrf } from "../api/client";
@@ -14,6 +14,7 @@ import { Login } from "../pages/Login";
 import { Playbooks, Policies } from "../pages/Policy";
 import { Response } from "../pages/Response";
 import { SettingsPage } from "../pages/Settings";
+import { Systems } from "../pages/Systems";
 import { LiveProvider, MeProvider } from "./session";
 import { Shell } from "./Shell";
 
@@ -22,11 +23,18 @@ const Evaluation = lazy(() => import("../pages/Evaluation"));
 const Relationships = lazy(() => import("../pages/Relationships"));
 
 function Gate() {
-  const me = useQuery({ queryKey: ["me"], queryFn: async () => { const m = await api<Me>("/me"); setCsrf(m.csrf_token); return m; }, retry: false, staleTime: 60_000, refetchInterval: 60_000 });
+  const client = useQueryClient();
+  const me = useQuery({ queryKey: ["me"], queryFn: async () => {
+    const m = await api<Me>("/me"), before = client.getQueryData<Me>(["me"]);
+    setCsrf(m.csrf_token);
+    // Nothing from one side may be shown on the other.
+    if (before && before.workspace.id !== m.workspace.id) client.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+    return m;
+  }, retry: false, staleTime: 2_000, refetchInterval: 60_000 });
   if (me.isPending) return <div role="status" className="empty" style={{ minHeight: "100vh", alignContent: "center" }}>Opening AegisAI</div>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />;
   if (!me.data) return <Empty title="AegisAI is not reachable">{me.error?.message}<div style={{ marginTop: 12 }}><button className="btn" onClick={() => void me.refetch()}>Try again</button></div></Empty>;
-  return <MeProvider value={me.data}><LiveProvider><Shell /></LiveProvider></MeProvider>;
+  return <MeProvider value={me.data}><LiveProvider key={me.data.workspace.id}><Shell /></LiveProvider></MeProvider>;
 }
 
 const wait = (node: React.ReactNode) => <Suspense fallback={<div className="skel" style={{ height: 320 }} role="status"><span className="sr">Loading</span></div>}>{node}</Suspense>;
@@ -39,7 +47,7 @@ export function App() {
     <Route element={<Gate />}>
       <Route index element={<Navigate to="/overview" replace />} />
       <Route path="overview" element={wait(<Overview />)} /><Route path="incidents" element={<Incidents />} /><Route path="incidents/:id" element={<IncidentPage />} />
-      <Route path="assets" element={<Assets />} /><Route path="assets/:id" element={<AssetPage />} /><Route path="analyst" element={<Analyst />} />
+      <Route path="systems" element={<Systems />} /><Route path="assets" element={<Assets />} /><Route path="assets/:id" element={<AssetPage />} /><Route path="analyst" element={<Analyst />} />
       <Route path="relationships" element={wait(<Relationships />)} /><Route path="evaluation" element={wait(<Evaluation />)} /><Route path="response" element={<Response />} />
       <Route path="playbooks" element={<Playbooks />} /><Route path="policies" element={<Policies />} /><Route path="lab" element={<Lab />} />
       <Route path="reports" element={<Reports />} /><Route path="reports/:id" element={<ReportPage />} /><Route path="audit" element={<Audit />} /><Route path="settings" element={<SettingsPage />} />

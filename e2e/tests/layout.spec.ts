@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { get, signIn } from "./helpers";
+import { call, get, signIn } from "./helpers";
 
 const PAGES = ["overview", "incidents", "assets", "assets/asset-documents", "relationships", "analyst", "response", "playbooks", "policies", "lab", "evaluation", "reports", "audit", "settings"];
 
@@ -19,6 +19,24 @@ for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["t
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (over > 0) problems.push(`${path}: ${over}px too wide`);
     }
+    await call(page.request, "/me/workspace", { workspace_id: "ws-live" });
+    for (const path of ["overview", "systems", "incidents", "assets", "policies", "playbooks", "lab", "evaluation", "settings"]) {
+      await page.goto(`/${path}`);
+      await expect(page.locator("h1")).toBeVisible();
+      await expect(page.locator(".skel")).toHaveCount(0);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (over > 0) problems.push(`live ${path}: ${over}px too wide`);
+    }
+    await call(page.request, "/me/workspace", { workspace_id: "ws-lab" });
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Play the guide" }).click();
+    const guide = page.getByRole("dialog", { name: "Interactive guide" });
+    for (const name of ["Notice", "Explain", "Stop the hijack", "Decide", "Prove", "Lab and real"]) {
+      await guide.getByRole("button", { name, exact: true }).click();
+      if (await guide.evaluate((d) => d.scrollWidth > d.clientWidth)) problems.push(`guide ${name} is too wide`);
+    }
+    await page.keyboard.press("Escape");
+    await expect(guide).toBeHidden();
     if (reduced) {
       const slow = await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => parseFloat(getComputedStyle(e).animationDuration) > 0.01).length);
       expect(slow).toBe(0);

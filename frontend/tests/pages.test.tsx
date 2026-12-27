@@ -13,7 +13,7 @@ afterEach(cleanup);
 const incident = {
   id: "inc_1", ref: "INC-0007", title: "Portal configuration drifted", impact: "Debug mode is on", severity: "high", severity_reason: "Critical asset", status: "VERIFYING",
   status_reason: "Lab change made. Running independent checks", mode: "ai_assisted", source_type: "lab", next_step: "Wait for independent checks", created_at: "2026-01-01T10:00:01Z", first_event_at: "2026-01-01T10:00:00Z",
-  contained_at: null, resolved_at: null, assets: [], identities: [], transitions: [], notes: [], checks: [], plans: [], playbook: [], finding: null, run: null,
+  contained_at: null, resolved_at: null, assets: [], identities: [], transitions: [], incident_type: "config_drift", notes: [], checks: [], plans: [], playbook: [], finding: null, run: null,
 };
 
 test("an incident being verified is not shown as resolved", async () => {

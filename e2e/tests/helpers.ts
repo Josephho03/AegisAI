@@ -9,6 +9,7 @@ export async function signIn(page: Page, role: Role) {
   const saved = sessions.get(role);
   if (saved) {
     await page.context().addCookies(saved);
+    await call(page.request, "/me/workspace", { workspace_id: "ws-lab" });
     await page.goto("/overview");
     await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
     return;
@@ -17,6 +18,10 @@ export async function signIn(page: Page, role: Role) {
   await page.getByRole("button", { name: role, exact: true }).click();
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/overview/);
+  await call(page.request, "/me/guide", {}); // these tests start after the first-login guide
+  await call(page.request, "/me/workspace", { workspace_id: "ws-lab" });
+  await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   sessions.set(role, await page.context().cookies());
 }

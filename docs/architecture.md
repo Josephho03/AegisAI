@@ -9,9 +9,10 @@
 | `worker` | Investigations, execution, verification, evaluations | database, all lab tokens | web, data, lab |
 | `lab` | Mock portal with real files, accounts, sessions and access lists | its own volume | lab |
 | `postgres` | All state, the job queue and the audit log | | data |
+| sensor | Runs on a real computer, outside Docker. Reports sign-ins and file hashes, and collects approved repairs | its own key, copies of approved files | reaches the console's address |
 | `migrate` | Runs migrations and seeding once, then exits | | data, lab |
 
-`data` and `lab` are internal Docker networks with no route out. The API and worker also join `web`, because an optional language model must be reachable. Only the console is published, on `127.0.0.1`.
+`data` and `lab` are internal Docker networks with no route out. The API and worker also join `web`, because GitHub and an optional language model must be reachable. Only the console is published, on `127.0.0.1`.
 
 ## Life of an incident
 
@@ -24,6 +25,16 @@
 7. **Execute.** The worker locks the resource, reads live state again, repeats every check and calls the lab with the expected state hash and an idempotency key. The lab refuses if the state moved, and takes a snapshot first.
 8. **Verify.** A separate module reads the lab again and makes real requests as test users.
 9. **Finish.** All checks pass: resolved. Any check fails: rollback pending, and remaining actions stop.
+
+## Real computers
+The lab and My systems are two workspaces. Both use the same detection store, gateway, approval, execution and verification code. Only the last step differs: `hosts/channel.py` stands in for the lab client.
+
+1. **Connect.** A one-time code, valid for 30 minutes, is exchanged for a key. The database keeps only its hash.
+2. **Report.** The sensor calls out over HTTP. It opens no port, so nothing can connect to it.
+3. **Approve a baseline.** A person approves files by hash. The sensor saves its own copy of each approved version.
+4. **Repair.** The worker queues one of three task types: `inspect`, `restore`, `rollback`. The sensor collects it, checks the path, the approved hash and the expected current hash again, saves the current file, then writes.
+5. **Verify.** The worker asks for a fresh hash from disk, twice with a pause, so a program that keeps changing the file is caught.
+6. **Manual steps.** Password, firewall and GitHub changes are made by a person. *Check that it worked* then looks for new evidence before anything can be resolved.
 
 ## State machine
 

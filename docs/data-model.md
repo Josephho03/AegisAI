@@ -25,6 +25,7 @@ erDiagram
 |---|---|
 | Access | `workspaces`, `users`, `memberships`, `auth_sessions` (only a hash of the token) |
 | Inventory | `assets`, `identities`, `baselines` (approved content and hash) |
+| Real computers | `sensors` (hashed key), `host_files` (approved and observed hash), `sensor_tasks` |
 | Signals | `events`, `detections` |
 | Investigation | `incidents`, `incident_transitions`, `incident_evidence`, `relationships`, `findings`, `feedback` |
 | Response | `response_plans`, `response_actions`, `policy_decisions`, `approvals`, `executions`, `snapshots`, `verification_checks`, `rollback_records` |
@@ -35,4 +36,4 @@ erDiagram
 - `rollback_records.execution_id` is unique.
 - `audit_events` rejects updates and deletes. Each row stores the hash of the one before it.
 - Policies are versioned. A change adds a row, and plans remember the version they were made under.
-- Files and accounts themselves live in the lab, not here. The database holds hashes and observations.
+- Files and accounts themselves live in the lab or on your computers, not here. The database holds hashes and observations.

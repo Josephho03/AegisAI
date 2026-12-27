@@ -9,46 +9,87 @@ Security teams are adding AI agents that can read alerts and take action. That c
 1. **The agent reads text written by attackers.** A help-desk ticket or log line can contain instructions aimed at the AI. This is prompt injection, and no filter catches all of it.
 2. **"Fixed" often means "the command ran".** Nobody checks that the file, account or service is actually back to its approved state.
 
-AegisAI is a working answer to both, for a small fictional company. It detects an incident, explains it with cited evidence, proposes a response, asks a person to approve the exact change, makes the change in an isolated lab, and then checks the result independently. If the checks fail, the incident stays open and the change can be rolled back.
+AegisAI is a working answer to both. It detects an incident, explains it with cited evidence, proposes a response, asks a person to approve the exact change, makes it, and then checks the result independently. If the checks fail, the incident stays open and the change can be rolled back.
 
-![Incident resolved with independent checks](docs/screenshots/incident-resolved.png)
+It has two sides, and you switch between them at the top of the menu:
+
+- **Practice lab.** A small fictional company in an isolated container. Set off four attacks and work them to the end.
+- **My systems.** Your own computers and GitHub repositories, with real sign-ins and real files.
+
+![Overview](docs/screenshots/overview.png)
 
 ## What it does and does not do
 
 | It does | It does not |
 |---|---|
-| Change real files, accounts, sessions and access lists inside its own lab container | Touch your computer, your network or any outside system |
+| Watch real sign-ins, chosen folders and GitHub settings on systems you connect | Scan networks, or look at anything you did not connect |
+| Put back an approved file on a real computer, if you allow it there and approve each repair | Change firewalls, passwords, accounts or GitHub settings. It gives you the steps, and checks afterward |
 | Use anomaly detection, explanations, retrieval, an injection classifier and optional language models | Let any model approve, execute or verify anything |
-| Measure itself, including where it does badly | Claim real-world accuracy: all training and test data is synthetic |
+| Measure itself, including where it does badly | Claim a real-world accuracy: the labeled test data is synthetic |
 
-This is a portfolio project and a defensive lab. It is not a product to protect a real company.
+It works on real computers, and it has had no outside security review. Use it for your own machines. Do not make it a company's only protection.
 
 ## Quick start
 
-You need Docker with Compose, Python 3 and `make`.
+You need Docker with Compose and Python 3. On Windows, type `python` instead of `python3`.
 
 ```bash
-make setup
+python3 scripts/setup_env.py
 ```
 
 ```bash
-make up
+docker compose up --build -d
 ```
 
-Open <http://localhost:8080>. `make setup` writes a `.env` file with random secrets. The sign-in password is `AEGIS_DEMO_PASSWORD` in that file.
+Open <http://localhost:8080>. The first command writes a `.env` file with random secrets. The sign-in password is `AEGIS_DEMO_PASSWORD` in that file.
 
 | Account | Can do |
 |---|---|
 | `viewer@aegis.local` | Read everything |
 | `analyst@aegis.local` | Also investigate and send events |
-| `responder@aegis.local` | Also approve actions and run the lab. Start here. |
+| `responder@aegis.local` | Also approve actions, run the lab and connect systems. Start here. |
 | `admin@aegis.local` | Also change policy and assets |
 
 These accounts exist only when `AEGIS_DEMO_MODE=true`. API docs are at <http://localhost:8080/api/docs>. `make` with no target lists every command.
 
-## Four demos
+The first time you sign in, an **interactive guide** walks you through one incident and you make the decisions. Play it again from the **?** button or from Settings.
 
-Open **Defense lab**, pick a scenario and run it.
+![Interactive guide](docs/screenshots/guide-hijack.png)
+
+**Updating from version 1:** run `git pull`, then `docker compose up --build -d`. Your data is kept.
+
+## Connect a real computer
+
+1. Switch to **My systems** and choose **Connect a computer**.
+2. Name a folder worth protecting. The page gives you one command.
+3. Run it in a terminal in the AegisAI folder. The computer appears within seconds.
+4. Choose **Approve all files**. From then on, any change to them opens an incident.
+
+![A changed file on a real computer](docs/screenshots/my-systems.png)
+
+The [sensor](sensor/aegis_sensor.py) is one Python file with no dependencies, so you can read it before you run it. It sends account names, addresses, paths and file hashes, never file contents. It changes nothing unless started with `--allow-restore`, and then it can only put back an approved version of a watched file.
+
+| It notices | How |
+|---|---|
+| Password guessing against this computer | 10 failures from one address in 10 minutes |
+| A successful sign-in after repeated failures | Same address, treated as a break-in until the owner confirms |
+| Approved files changed, deleted or added | SHA-256 compared with the version you approved |
+| Activity unlike this computer's own past | Its own baseline, after 72 active hours |
+| Weaker GitHub protection than you approved | Read-only settings check every 15 minutes |
+
+To see sign-ins, start the sensor with `sudo` on Linux, or in a terminal opened with *Run as administrator* on Windows. It runs until you close that window. The console listens on your own machine only, so by default it watches the computer it runs on. To watch others, first put it behind HTTPS (see *Not implemented*).
+
+**GitHub.** Public repositories work as they are. To check private settings too, put a read-only fine-grained token in `AEGIS_GITHUB_TOKEN` in `.env`.
+
+**Before you rely on it:** the demo accounts share one password. Change it for each account in Settings. Or, before the first start, set `AEGIS_DEMO_MODE=false` so they are never created, and make your own account:
+
+```bash
+docker compose exec worker python -m app.create_user you@example.com admin
+```
+
+## Four lab demos
+
+In **Practice**, open **Defense lab**, pick a scenario and run it.
 
 | Scenario | What really changes in the lab | What you see | How recovery is proven |
 |---|---|---|---|
@@ -75,6 +116,8 @@ flowchart LR
   API -. reads .-> LAB
   W --> LAB[Isolated lab<br/>no internet]
   W -. optional .-> LLM[Language model]
+  S[Sensor on your computer] -- reports, collects approved repairs --> API
+  W -. reads settings .-> GH[GitHub]
 ```
 
 ```mermaid
@@ -87,7 +130,7 @@ flowchart LR
   V -- fail --> RB[Rollback]
 ```
 
-The AI can only *suggest* one of five typed actions. Ordinary code then checks that the action exists, the target is registered, policy allows it and **this incident's evidence supports that action on that target**. An approval is tied to a hash of the action, target, parameters, policy version, expiry and current lab state. If any of them changes, the approval is void.
+The AI can only *suggest* one of six typed actions: five for the lab, and one, restoring an approved file, for real computers. Ordinary code then checks that the action exists, the target is registered, policy allows it and **this incident's evidence supports that action on that target**. An approval is tied to a hash of the action, target, parameters, policy version, expiry and current lab state. If any of them changes, the approval is void.
 
 More detail: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [data model](docs/data-model.md), [design decisions](docs/decisions/).
 
@@ -101,12 +144,15 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 | Runbook search | Keyword and semantic search combined | Same |
 | Investigation summary | Language model with structured output. Claims without valid evidence citations are removed | Labeled template built from the records |
 | Analyst chat | Language model answering from retrieved passages | Labeled runbook excerpts |
+| A computer's own normal | Distance from its own past sign-in activity (median and spread) | Same |
 | Drift monitor | Compares live activity with the training data | Same |
 
-It runs fully offline by default. To add a language model, edit `.env` and run `make up` again:
+It runs fully offline by default. To add a language model, edit `.env` and run `docker compose up -d` again:
 
 - **Local (Ollama):** `AEGIS_AI_PROVIDER=ollama` and pull the model named in `AEGIS_AI_MODEL` (default `llama3.1:8b`).
 - **Claude API:** `AEGIS_AI_PROVIDER=anthropic`, `AEGIS_AI_ALLOW_EXTERNAL=true` and `ANTHROPIC_API_KEY`. This sends synthetic lab text to an outside service, so it needs both settings.
+
+**Real data stays away from outside AI providers.** On My systems a cloud model is not used unless you also set `AEGIS_AI_ALLOW_LIVE_DATA=true`. A local Ollama model never sends data out.
 
 If the model is unreachable or returns bad output, the console says so and uses the offline version. See the [model card](docs/ai-model-card.md).
 
@@ -134,10 +180,19 @@ From `make evaluate`. Raw output is in [ml/results](ml/results).
 
 **Response** over 25 scripted runs without a language model: all 20 normal runs ended verified (15 repairs and 5 hijack attempts that changed nothing). All 5 injected faults were caught and rolled back, and none was wrongly marked resolved.
 
+**Real attacks.** The same parser and sign-in rules that watch your computer were run on two public 2,000-line samples of real server logs from [loghub](https://github.com/logpai/loghub):
+
+| Log | Sign-in lines read | Failed sign-ins | Addresses seen | Flagged | Failures those caused |
+|---|---|---|---|---|---|
+| OpenSSH server | 521 of 521 | 532 | 25 | 6 | 476 |
+| Linux server | 489 of 489 | 489 | 47 | 27 | 391 |
+
 What these numbers do not say:
 
+- The real logs have no labels, so this is **not** an accuracy. Slow guessing that stays under the limit is missed: the busiest unflagged address failed 9 times.
+
 - The 22 hostile cases were written by the author. They cover known kinds of abuse, not every possible one.
-- The data is synthetic. The supervised models look strong partly because their training labels come from the same generator.
+- The labeled data is synthetic. The supervised models look strong partly because their training labels come from the same generator.
 - Roughly half of the live pipeline's alerts are false alarms on this data.
 - The injection classifier caught every attack in its small test, but also flagged 36% of harmless texts. It only warns. Safety does not depend on it.
 - No language model was connected when these were recorded, so its quality has **not** been measured.
@@ -165,6 +220,7 @@ make lint
 ```
 backend/    API, worker, detection, policy gateway, verification, tests
 frontend/   React console
+sensor/     The program that watches a real computer
 lab/        The isolated service that owns the files and accounts being attacked and repaired
 knowledge/  Runbooks used for search and response plans
 ml/         Training scripts, model manifest and recorded results
@@ -188,7 +244,8 @@ docs/       Architecture, threat model, model card, evaluation, demo script
 
 ## Not implemented
 
-- Connections to real SIEM, endpoint or identity products
+- Connections to commercial SIEM, endpoint or identity products
+- Starting the sensor automatically when a computer starts
 - Learning from analyst feedback. It is stored, never used to retrain automatically
 - Multi-server deployment: login rate limits are kept in one process's memory
 - HTTPS. The console listens only on your own machine; to expose it you would need a TLS proxy, `AEGIS_SECURE_COOKIES=true` and your own address in `AEGIS_ALLOWED_ORIGINS`

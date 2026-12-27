@@ -1,14 +1,17 @@
 # AegisAI: notes for coding agents
 
-Defensive security lab. FastAPI + worker + PostgreSQL + React, with an isolated lab service. Read `docs/architecture.md` first.
+Defensive security console with two workspaces: `ws-lab` (isolated lab service) and `ws-live` (real computers through `sensor/`, GitHub read-only). FastAPI + worker + PostgreSQL + React. Read `docs/architecture.md` first.
 
 ## Rules that must not be broken
 - The AI only proposes. Never let model output, retrieved text or event content reach approval, execution, verification or policy inputs.
 - Every change goes through `plans/catalog.py` → `policies/gateway.py` → approval → `recovery/service.py` → `recovery/verifier.py`. No side doors.
 - The API process never receives the lab execute or scenario token.
 - Status changes only through `incidents/state.py:transition`. Only `VERIFYING` may lead to `RESOLVED`.
-- The verifier reads lab state itself. It never trusts the executor's result.
-- No shell access, no Docker socket, no privileged containers, no host mounts, no outside targets.
+- The verifier reads state itself, from the lab or by asking the sensor to hash the file again. It never trusts the executor's result.
+- No shell access, no Docker socket, no privileged containers, no host mounts, no scanning.
+- On real computers the only change allowed is `HOST_RESTORE_FILE`: an approved version of a watched file, sensor started with `--allow-restore`, a person's approval every time. Auto-approve is lab-only.
+- The sensor stays one readable standard-library file. It must never run a command it was sent or send file contents.
+- Live data never reaches an external AI provider unless `AEGIS_AI_ALLOW_LIVE_DATA` is also set.
 - Never present offline output as AI output. Never write a metric that no recorded run produced.
 - No secrets in the repo. `.env` is generated and ignored.
 

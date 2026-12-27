@@ -6,9 +6,11 @@ import { vi } from "vitest";
 import type { Action } from "../src/api/types";
 import { Toasts } from "../src/components/ui";
 
-export const session = { permissions: ["read", "investigate", "respond", "lab", "ingest"] as string[] };
+export const session = { permissions: ["read", "investigate", "respond", "lab", "ingest"] as string[], lab: true };
 vi.mock("../src/app/session", () => ({
-  useMe: () => ({ email: "responder@aegis.local", name: "Remy", role: "responder", permissions: session.permissions }),
+  useMe: () => ({ email: "responder@aegis.local", name: "Remy", role: "responder", permissions: session.permissions, workspace: { id: "ws-lab", name: "Practice lab", is_lab: session.lab }, workspaces: [] }),
+  useLab: () => session.lab,
+  useGuide: () => () => {},
   useCan: (p: string) => session.permissions.includes(p),
   useLive: () => ({ connected: true, last: undefined }),
 }));

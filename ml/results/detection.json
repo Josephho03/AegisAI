@@ -1,7 +1,7 @@
 {
-  "id": "evl_58ed20fe0b204aabb124",
+  "id": "evl_74e3d3e7efca4da7b1df",
   "kind": "detection",
-  "finished_at": "2026-12-27 12:43:20.761595+00:00",
+  "finished_at": "2026-12-27 14:43:13.340119+00:00",
   "config": {
     "seeds": 5
   },
@@ -30,7 +30,7 @@
       "isolation_forest": {
         "label": "Isolation Forest",
         "note": "Trained on nominal windows only",
-        "ms_per_window": 0.0168,
+        "ms_per_window": 0.0187,
         "tp": 94,
         "fp": 71,
         "fn": 11,
@@ -50,7 +50,7 @@
       "combined": {
         "label": "Rules or Isolation Forest",
         "note": "What the live pipeline does",
-        "ms_per_window": 0.0168,
+        "ms_per_window": 0.0187,
         "tp": 94,
         "fp": 87,
         "fn": 11,
@@ -70,7 +70,7 @@
       "logistic": {
         "label": "Logistic regression",
         "note": "Supervised: needs labeled attacks, which a new site rarely has",
-        "ms_per_window": 0.0003,
+        "ms_per_window": 0.0024,
         "tp": 92,
         "fp": 3,
         "fn": 13,
@@ -90,7 +90,7 @@
       "boosting": {
         "label": "Gradient-boosted trees",
         "note": "Supervised: needs labeled attacks, which a new site rarely has",
-        "ms_per_window": 0.0016,
+        "ms_per_window": 0.0142,
         "tp": 98,
         "fp": 1,
         "fn": 7,

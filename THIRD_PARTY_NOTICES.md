@@ -11,7 +11,9 @@ AegisAI's own code is MIT licensed. It depends on the projects below, which are 
 | Anthropic Python SDK | Apache-2.0 |
 | React, React Router, TanStack Query, React Flow, Recharts | MIT |
 | Lucide icons | ISC |
-| IBM Plex Sans and Mono fonts | SIL Open Font License 1.1 |
+| Marcellus, Hanken Grotesk and IBM Plex Mono fonts | SIL Open Font License 1.1 |
 | PostgreSQL, nginx, Python and Node base images | Their respective licenses |
 
-Runbooks, sample documents and all data in this repository were written for this project. Names of people and companies are fictional.
+The *Real attack logs* benchmark downloads two samples from loghub when it runs and stores only the counts and source addresses it found: Jieming Zhu, Shilin He, Pinjia He, Jinyang Liu, Michael R. Lyu, "Loghub: A Large Collection of System Log Datasets for AI-driven Log Analytics", ISSRE 2023, <https://github.com/logpai/loghub>.
+
+Runbooks, sample documents and all other data in this repository were written for this project. Names of people and companies are fictional.

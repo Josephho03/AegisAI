@@ -83,9 +83,13 @@ def read(repo: str) -> dict[str, Any]:
 def assess(posture: dict[str, Any]) -> list[dict[str, str]]:
     """Plain advice about the current settings. It informs a person and opens nothing by itself."""
     out = []
-    for key, value in posture.items():
-        good = {"branch_protected": True, "secret_scanning": "enabled", "push_protection": "enabled", "dependabot": "enabled", "security_policy": True}
-        text = ", ".join(value) or "none" if isinstance(value, list) else {True: "yes", False: "no", None: "not visible"}.get(value, str(value)) if not isinstance(value, str) else value
+    good = {"branch_protected": True, "secret_scanning": "enabled", "push_protection": "enabled", "dependabot": "enabled", "security_policy": True}
+    for key in (k for k in LABELS if k in posture):  # the database does not keep the order
+        value = posture[key]
+        if isinstance(value, list):
+            text = ", ".join(value) or "none"
+        else:
+            text = value if isinstance(value, str) else {True: "yes", False: "no"}.get(value, "not visible")
         state = "unknown" if value is None else "info" if key not in good else "good" if value == good[key] else "advice"
         if key == "deploy_keys" and any("can write" in v for v in value or []):
             state = "advice"

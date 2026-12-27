@@ -1,12 +1,17 @@
+/* Engraved shield: warm graphite, ivory ink, brass for what you can act on, jade only for what is proven. */
+/* Marcellus draws zero like a capital O, so digits come from the text face. */
+@font-face { font-family: "Marcellus Letters"; font-weight: 400; font-display: swap; src: url("@fontsource/marcellus/files/marcellus-latin-400-normal.woff2") format("woff2"); unicode-range: U+0-2F, U+3A-FF, U+2000-206F; }
+
 :root {
   color-scheme: dark;
-  --background: #0b1018; --sidebar: #0f1621; --surface: #121d2a; --surface-raised: #182638; --surface-subtle: #101b29;
-  --border: #29394c; --border-strong: #3c516a;
-  --text: #eef3f8; --text-2: #a9b7c8; --text-3: #8c9cb1;
-  --accent: #39d8c2; --accent-ink: #06211d; --blue: #7ba9ff;
-  --critical: #ff6a7b; --warning: #f4b76b; --success: #4ad5a2; --info: #79afff;
-  --chart-1: #338ced; --chart-2: #e76624; --chart-3: #00a888; --grid: #223144;
-  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --r-card: 10px; --r-control: 7px;
-  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --background: #121110; --sidebar: #161412; --surface: #1b1917; --surface-raised: #26231f; --surface-subtle: #161513;
+  --border: #332f2a; --border-strong: #524b42;
+  --text: #f4efe6; --text-2: #c3baad; --text-3: #a0968a;
+  --accent: #dcb46c; --accent-hot: #efcd8f; --accent-ink: #221806; --blue: #9dbdec;
+  --critical: #f47e6e; --warning: #eeb164; --success: #66cba4; --info: #9dbdec;
+  --chart-1: #4f8fe0; --chart-2: #d1762a; --chart-3: #23a37a; --grid: #2b2824;
+  --glow: 220 180 108;
+  --display: "Marcellus Letters", "Hanken Grotesk Variable", Georgia, serif; --sans: "Hanken Grotesk Variable", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r-card: 6px; --r-control: 5px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

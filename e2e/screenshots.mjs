@@ -1,5 +1,8 @@
 // Captures docs/screenshots from the running stack. It runs real lab scenarios first (resets the lab).
-import { mkdirSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { baseURL, password } from "./env.mjs";
 
@@ -16,6 +19,8 @@ await page.waitForURL("**/overview");
 const get = async (path) => (await page.request.get(`/api/v1${path}`)).json();
 const { csrf_token } = await get("/me");
 const post = async (path, data = {}) => { const r = await page.request.post(`/api/v1${path}`, { data, headers: { "X-CSRF-Token": csrf_token } }); if (!r.ok()) throw new Error(`${path}: ${await r.text()}`); return r.json(); };
+await post("/me/guide");
+await post("/me/workspace", { workspace_id: "ws-lab" });
 const until = async (fn) => { for (let i = 0; i < 120; i++) { const v = await fn(); if (v) return v; await page.waitForTimeout(250); } throw new Error("Timed out"); };
 const reset = async () => { const { job_id } = await post("/lab/reset", { confirm: "RESET" }); await until(async () => (await get(`/jobs/${job_id}`)).status === "done"); };
 const incident = (id) => get(`/incidents/${id}`);
@@ -67,5 +72,31 @@ await Promise.all([
 ]);
 await Promise.all([shot("lab", "/lab"), shot("relationships", `/relationships?incident=${live}`), shot("incident-phone", `/incidents/${live}?tab=response`, 390, 844)]);
 await reset();
+
+// The guide, then a real file on this machine: changed, caught, approved and put back by the real sensor.
+const guide = (name, act) => shot(name, "/settings", 1440, 900, async (p) => { await p.getByRole("button", { name: "Play the guide" }).click(); if (act) await act(p.getByRole("dialog")); await p.waitForTimeout(2200); });
+await Promise.all([
+  guide("guide"),
+  guide("guide-hijack", async (d) => { await d.getByRole("button", { name: "Stop the hijack" }).click(); await d.getByRole("button", { name: "Let the AI suspend Mara" }).click(); }),
+]);
+await post("/me/workspace", { workspace_id: "ws-live" });
+const folder = realpathSync(mkdtempSync(join(tmpdir(), "website-"))), file = join(folder, "settings.conf");
+writeFileSync(file, "require_mfa: true\nsession_minutes: 30\n"); writeFileSync(join(folder, "index.html"), "<h1>Hello</h1>\n");
+const made = await post("/computers", { name: "Demo computer" });
+const sensor = spawn("python3", [new URL("../sensor/aegis_sensor.py", import.meta.url).pathname, "--server", baseURL, "--enroll", made.code, "--watch", folder, "--allow-restore", "--state", mkdtempSync(join(tmpdir(), "sensor-")), "--interval", "1"], { stdio: "ignore" });
+try {
+  const me = async () => (await get("/systems")).computers.find((c) => c.name === "Demo computer" && c.state === "online");
+  const mine = await until(async () => { const c = await me(); return c?.counts.files === 2 && c; });
+  await post(`/computers/${mine.id}/approve`, { reason: "My own files, reviewed" });
+  await page.waitForTimeout(3000);
+  writeFileSync(file, "require_mfa: false\nsession_minutes: 30\n");
+  await until(async () => (await me())?.counts.changed === 1);
+  await shot("my-systems", "/systems");
+  const found = await until(async () => { const r = await get("/incidents"); return (r.items ?? r).find((i) => i.title === "Approved files changed on Demo computer" && i.status === "AWAITING_APPROVAL"); });
+  await approveAll(found.id);
+  await until(async () => (await incident(found.id)).status === "RESOLVED");
+  await shot("real-file-restored", `/incidents/${found.id}`);
+  await post(`/computers/${mine.id}/disconnect`);
+} finally { sensor.kill(); await post("/me/workspace", { workspace_id: "ws-lab" }); }
 await browser.close();
 console.log(`Saved to ${out}`);

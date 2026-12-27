@@ -28,6 +28,11 @@ Cross-validated by sentence template, so test phrasings are never seen in traini
 ## Runbook search
 21 questions and 25 passages, scored by hit@1, hit@3 and mean reciprocal rank. Questions and passages share an author, which flatters every method.
 
+## Real attack logs
+Two 2,000-line samples from loghub, downloaded when the benchmark runs and not stored here (the result records their SHA-256). The sensor's own parser reads them, and the rules that watch real computers judge them.
+
+**Weakness:** the logs have no labels. This shows that the parser and rules work on real records, not how often they are right. The per-computer baseline is not measured here, because it needs weeks of one machine's activity.
+
 ## Response
 Five seeds of each scenario, plus five of LAB-02 with a restore that silently writes the wrong file: 25 runs. A script approves the proposed actions. A run counts as recovered only if the verifier says so. `false_resolutions` counts injected-fault runs that ended as resolved. The five LAB-04 runs count as recovered when nothing changed.
 
