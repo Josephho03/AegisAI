@@ -78,7 +78,7 @@ export function Checks({ items }: { items: Pick<Check, "name" | "passed" | "expe
 }
 const clip = (value: string) => (/^[0-9a-f]{64}$/.test(value) ? `${value.slice(0, 16)}…` : value);
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {
@@ -87,7 +87,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     node?.showModal();
     return () => { node?.close(); back?.focus?.(); };
   }, []);
-  return <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} className={wide ? "wide" : undefined} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="inner"><div className="row between start" style={{ flexWrap: "nowrap" }}><h2 id={id}>{title}</h2><button type="button" className="btn ghost icon sm" onClick={onClose} aria-label="Close"><X size={17} /></button></div>{children}</div></dialog>;
 }
 

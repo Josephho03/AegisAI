@@ -33,5 +33,5 @@ export function SwitchSpace({ to, children }: { to: "lab" | "live"; children: Re
 
 /** Where to go when a list is still empty. */
 export function StartHere() {
-  return useLab() ? <>Run a safe scenario in the <Link to="/lab">Defense lab</Link>.</> : <>AegisAI is watching what you connected under <Link to="/systems">My systems</Link>.</>;
+  return useLab() ? <>Run a safe scenario on the <Link to="/lab">attack range</Link>.</> : <>AegisAI is watching what you connected under <Link to="/systems">My systems</Link>.</>;
 }

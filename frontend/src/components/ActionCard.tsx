@@ -18,7 +18,7 @@ export function useAct(success?: string) {
 
 export function Approve({ action, onClose }: { action: Action; onClose: () => void }) {
   const [reason, setReason] = useState(""), [run, setRun] = useState(true);
-  const act = useAct(run ? "Approved. The worker is running it now." : "Approved. It has not run yet.");
+  const last = action.approvals_needed - action.approved_by.length <= 1, act = useAct(!last ? "Your approval is saved. Another person must approve before it can run." : run ? "Approved. The worker is running it now." : "Approved. It has not run yet.");
   const ok = reason.trim().length >= 3;
   return <Modal title={`Approve: ${action.title}`} onClose={onClose}>
     <p>{action.preview.effect}</p>
@@ -26,11 +26,11 @@ export function Approve({ action, onClose }: { action: Action; onClose: () => vo
     <Diff lines={action.preview.diff ?? []} />
     <p className="small muted">Your approval covers only this action, target and state. If any of them changes first, it will not run.</p>
     <label className="field"><span>Reason (saved in the audit log)</span><textarea className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} /></label>
-    <label className="check"><input type="checkbox" checked={run} onChange={(e) => setRun(e.target.checked)} /><span>Run it right after approval</span></label>
+    {last ? <label className="check"><input type="checkbox" checked={run} onChange={(e) => setRun(e.target.checked)} /><span>Run it right after approval</span></label> : <Notice tone="warn">This action needs {action.approvals_needed} different people. It will not run until someone else approves it too.</Notice>}
     <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok || act.isPending} title={ok ? undefined : "Write a short reason first"} onClick={() => act.mutate(async () => {
       await post(`/actions/${action.id}/approve`, { action_hash: action.action_hash, reason: reason.trim() });
-      if (run) await post(`/actions/${action.id}/execute`);
-    }, { onSettled: onClose })}>{act.isPending ? "Approving…" : run ? "Approve and run" : "Approve"}</button></div></Modal>;
+      if (run && last) await post(`/actions/${action.id}/execute`);
+    }, { onSettled: onClose })}>{act.isPending ? "Approving…" : run && last ? "Approve and run" : "Approve"}</button></div></Modal>;
 }
 
 export function ActionCard({ action, incidentStatus, planOpen }: { action: Action; incidentStatus: string; planOpen: boolean }) {
@@ -46,6 +46,7 @@ export function ActionCard({ action, incidentStatus, planOpen }: { action: Actio
     {action.status === "DENIED" && action.decision && <Notice tone="bad"><b>Denied: {action.decision.code}</b><br />{action.decision.reason}{action.rationale && <><br /><span className="small break">{action.rationale}</span></>}</Notice>}
     {action.preview.diff && !exec && action.status !== "EXPIRED" && <><p>{action.preview.effect}</p><Diff lines={action.preview.diff} /><details><summary>Preconditions, checks and rollback</summary><dl className="meta" style={{ marginTop: 10 }}><dt>Before running</dt><dd>{action.preview.preconditions?.join(". ")}</dd><dt>Afterwards</dt><dd>{action.preview.checks?.join(". ")}</dd><dt>If checks fail</dt><dd>{action.preview.rollback}</dd></dl></details></>}
     {action.approval && <p className="small muted">{action.approval.decision === "approve" ? "Approved" : "Rejected"} by {action.approval.actor} at {dateTime(action.approval.created_at)}: “{action.approval.reason}”</p>}
+    {action.approvals_needed > 1 && action.status === "PROPOSED" && planOpen && <Notice tone="warn"><b>This needs {action.approvals_needed} different people.</b> {action.approved_by.length ? `Approved so far by ${action.approved_by.join(", ")}.` : "Nobody has approved it yet."}</Notice>}
     {action.status === "BLOCKED" && <Notice tone="bad">This was approved, but a condition changed before it ran, so it was blocked. Generate a new plan.</Notice>}
     {exec && <dl className="meta"><dt>Execution</dt><dd>{exec.status.toLowerCase()}{exec.duration_ms !== null && ` in ${duration(exec.duration_ms / 1000)}`}{exec.attempt > 1 && `, attempt ${exec.attempt}`}{exec.error && `: ${exec.error}`}</dd><dt>State before</dt><dd className="mono">{short(exec.pre_state_hash)}</dd><dt>State after</dt><dd className="mono">{short(exec.post_state_hash)}</dd></dl>}
     {action.checks.length > 0 && <div className="stack s"><h3>Independent checks</h3><Checks items={action.checks} /></div>}

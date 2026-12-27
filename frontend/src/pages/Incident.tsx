@@ -8,13 +8,15 @@ import { ActionCard, useAct } from "../components/ActionCard";
 import { AuditTable } from "../components/AuditTable";
 import { DetectionList, EventTimeline } from "../components/Evidence";
 import { FindingsPanel } from "../components/Findings";
+import { Owner, Similar } from "../components/Ownership";
 import { EdgeTable } from "../components/EdgeTable";
 import { Seal } from "../components/motion";
 import { Checks, Chip, Empty, Load, Notice, PageHead, ReasonModal, Severity, Status, Tabs } from "../components/ui";
 import { age, dateTime, duration, MODE, sentence, short, time, words } from "../utils/format";
 
 const STEPS = [["Detected", ["NEW", "TRIAGED"]], ["Investigating", ["INVESTIGATING", "REOPENED", "PLAN_READY"]], ["Approval", ["AWAITING_APPROVAL"]], ["Executing", ["EXECUTING"]], ["Verifying", ["VERIFYING", "ROLLBACK_PENDING", "ROLLED_BACK", "CONTAINED", "FAILED"]], ["Resolved", ["RESOLVED"]]] as const;
-const MANUAL = ["login_attack", "host_account_compromise", "repo_exposure"];
+const MANUAL = ["login_attack", "host_account_compromise", "repo_exposure", "host_inventory_change", "rule_match"];
+const ACCEPT: Record<string, string> = { host_file_change: "The files as they are now become the approved version", repo_exposure: "The settings as they are now become the approved version", host_inventory_change: "The accounts, ports and startup items on that computer now become the approved list" };
 const DIALOGS = {
   dismiss: ["Dismiss this incident", "Dismiss", "Dismissing does not repair anything. It records that no response is needed."],
   reopen: ["Reopen this incident", "Reopen", "Earlier evidence, plans and checks are kept."],
@@ -48,9 +50,9 @@ export function IncidentPage() {
     const plannable = can && i.playbook.length > 0 && ["INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL"].includes(i.status);
     const canStart = ["NEW", "TRIAGED", "REOPENED", "INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL"].includes(i.status);
     const makePlan = (source: string) => act.mutate(() => post(`/incidents/${id}/plans`, { source }));
-    const byHand = MANUAL.includes(i.incident_type), canAccept = decide && ["host_file_change", "repo_exposure"].includes(i.incident_type) && !["RESOLVED", "DISMISSED", "EXECUTING", "VERIFYING"].includes(i.status);
+    const byHand = MANUAL.includes(i.incident_type), canAccept = decide && i.incident_type in ACCEPT && !["RESOLVED", "DISMISSED", "EXECUTING", "VERIFYING"].includes(i.status);
     const steps = i.finding?.retrieved.filter((r) => r.id.startsWith(i.finding!.body.recommendations[0]?.runbook_passage_id.split("@")[0] ?? "-") && /Contain|Recover/.test(r.section)) ?? [];
-    const accept = canAccept && <Notice><b>Was this you?</b> If the change was planned, accept it. {i.incident_type === "host_file_change" ? "The files as they are now become" : "The settings as they are now become"} the approved version, and this incident closes.<div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setDialog("accept")}>Accept the change</button></div></Notice>;
+    const accept = canAccept && <Notice><b>Was this you?</b> If the change was planned, accept it. {ACCEPT[i.incident_type]}, and this incident closes.<div style={{ marginTop: 10 }}><button className="btn sm" onClick={() => setDialog("accept")}>Accept the change</button></div></Notice>;
     const response = byHand ? <div className="stack"><section className="card stack"><h2>Steps for you</h2><p className="muted">AegisAI does not change firewalls, passwords or GitHub settings. A person does, and then AegisAI checks the result.</p>{steps.length ? <ul className="stack">{steps.map((s) => <li key={s.id}><h3>{s.section}</h3><p className="muted">{s.text}</p></li>)}</ul> : <Link to="/playbooks">Read the playbook</Link>}
       {i.status === "INVESTIGATING" ? <div><button className="btn primary" disabled={!decide || act.isPending} onClick={() => setDialog("confirm")}>Check that it worked</button></div> : i.status === "FAILED" && <Notice tone="bad"><b>Not resolved yet.</b> See which check failed below. When you have dealt with it, reopen, investigate again and repeat the check.</Notice>}</section>{accept}</div> : <div className="stack">{accept}
       {i.status === "ROLLED_BACK" && <Notice tone="warn"><b>Rolled back, still unresolved.</b> The system is back in the state it had before the change. Reopen the incident and plan again.</Notice>}
@@ -61,7 +63,7 @@ export function IncidentPage() {
     return <><PageHead title={i.title} actions={<><Link className="btn" to={`/reports/${i.id}`}>Report</Link>{can && canStart && <button className={`btn ${["NEW", "TRIAGED", "REOPENED"].includes(i.status) ? "primary" : ""}`} disabled={act.isPending} onClick={() => act.mutate(() => post(`/incidents/${id}/investigate`))}>{i.finding ? "Investigate again" : "Investigate"}</button>}
         {can && ["RESOLVED", "DISMISSED", "CONTAINED", "FAILED", "ROLLED_BACK"].includes(i.status) && <button className={`btn ${i.status === "ROLLED_BACK" ? "primary" : ""}`} onClick={() => setDialog("reopen")}>Reopen</button>}
         {can && ["NEW", "TRIAGED", "INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL", "REOPENED"].includes(i.status) && <button className="btn ghost" onClick={() => setDialog("dismiss")}>Dismiss</button>}</>}>{i.impact}</PageHead>
-      <div className="row" style={{ marginBottom: 20 }}><Severity level={i.severity} /><Status value={i.status} /><Chip>{MODE[i.mode]} mode</Chip><Chip>{sentence(i.source_type)} data</Chip><span className="mono faint">{i.ref}</span></div>
+      <div className="row" style={{ marginBottom: 20 }}><Severity level={i.severity} /><Status value={i.status} /><Chip>{MODE[i.mode]} mode</Chip><Chip>{sentence(i.source_type)} data</Chip><span className="mono faint">{i.ref}</span><span style={{ marginLeft: "auto" }}><Owner incident={i} /></span></div>
       <div style={{ marginBottom: 24 }}><Lifecycle status={i.status} passed={i.transitions.map((t) => t.to_status)} /></div>
       <Tabs tabs={TABS} value={tab} onChange={(t) => go(t)} />
       {tab === "overview" && <div className="grid"><div className="stack c7">
@@ -70,6 +72,7 @@ export function IncidentPage() {
         {response}
         <section className="card"><div className="cardhead"><h2>Evidence</h2><button className="btn ghost sm" onClick={() => go("evidence")}>All evidence</button></div><Load q={ev}>{(d) => <EventTimeline events={d.events.slice(-6)} freshId={last?.incident_id === id ? d.events.at(-1)?.id : undefined} />}</Load></section></div>
         <div className="stack c5">{i.finding ? <FindingsPanel finding={i.finding} onCite={(e) => go("evidence", e)} /> : <section className="card"><Empty title={i.status === "INVESTIGATING" ? "Investigation is running" : "Not investigated yet"}>{i.status === "NEW" && "The detectors opened this. Select Investigate to collect and explain the evidence."}</Empty></section>}
+          <Similar id={i.id} />
           <section className="card stack"><h2>Analyst notes</h2>{i.notes.length === 0 && <p className="muted">No notes yet.</p>}{i.notes.map((n) => <div key={n.at}><p className="break">{n.text}</p><p className="small faint">{n.by}, {age(n.at)} ago</p></div>)}{can && <form className="stack s" onSubmit={(e) => { e.preventDefault(); act.mutate(() => post(`/incidents/${id}/notes`, { text: note }), { onSuccess: () => setNote("") }); }}><label className="field"><span>Add a note</span><textarea className="input" value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} /></label><div><button className="btn sm" disabled={!note.trim() || act.isPending}>Save note</button></div></form>}</section></div></div>}
       {tab === "evidence" && <Load q={ev}>{(d) => <div className="grid"><section className="card c7"><h2 style={{ marginBottom: 14 }}>Event timeline</h2><EventTimeline events={d.events} focus={focus} /></section><section className="card c5"><h2 style={{ marginBottom: 14 }}>Detections</h2><DetectionList items={d.detections} /></section></div>}</Load>}
       {tab === "relationships" && <EdgeTable incidentId={i.id} />}

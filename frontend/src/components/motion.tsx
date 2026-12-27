@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Counts from the value shown before to the new one, so a change is noticed. */
 export function Count({ value }: { value: number }) {

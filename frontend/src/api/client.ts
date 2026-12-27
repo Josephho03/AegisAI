@@ -29,6 +29,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 export const post = <T,>(path: string, body: unknown = {}) => api<T>(path, { body });
 
+export const patch = <T,>(path: string, body: unknown = {}) => api<T>(path, { method: "PATCH", body });
+
 export const query = (params: Record<string, string | number | boolean | undefined>) => {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== "") search.set(key, String(value));

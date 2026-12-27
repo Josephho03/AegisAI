@@ -19,7 +19,7 @@ export function Incidents() {
   const page = Number(get("page")) || 1, sort = get("sort") || "created", order = get("order") || "desc", urlQ = get("q");
   const [text, setText] = useState(urlQ);
   useEffect(() => setText(urlQ), [urlQ]);
-  const filters = { q: urlQ, status: get("status"), severity: get("severity"), stage: get("stage"), benchmark: get("benchmark") };
+  const filters = { q: urlQ, status: get("status"), severity: get("severity"), stage: get("stage"), benchmark: get("benchmark"), owner: get("owner") };
   const q = useQuery({ queryKey: ["incidents", filters, sort, order, page], queryFn: () => api<Paged<IncidentRow>>(`/incidents${query({ ...filters, sort, order, page, size: 20 })}`), placeholderData: keepPreviousData });
   const filtered = Object.values(filters).some(Boolean);
   return <><PageHead title="Incidents">An incident closes as resolved only after independent checks pass.</PageHead>
@@ -28,6 +28,7 @@ export function Incidents() {
       <select className="input" aria-label="Status" value={filters.status} onChange={(e) => set({ status: e.target.value })}><option value="">Any status</option><option value="active">Active</option>{STATUSES.map((s) => <option key={s} value={s}>{sentence(s)}</option>)}</select>
       <select className="input" aria-label="Severity" value={filters.severity} onChange={(e) => set({ severity: e.target.value })}><option value="">Any severity</option>{["critical", "high", "medium", "low"].map((s) => <option key={s} value={s}>{sentence(s)}</option>)}</select>
       <select className="input" aria-label="Stage reached" value={filters.stage} onChange={(e) => set({ stage: e.target.value })}><option value="">Any stage</option><option value="investigated">Investigated</option><option value="acted">Acted on</option><option value="contained">Contained</option><option value="verified">Recovery verified</option></select>
+      <select className="input" aria-label="Owner" value={filters.owner} onChange={(e) => set({ owner: e.target.value })}><option value="">Any owner</option><option value="me">Mine</option><option value="none">No owner</option></select>
       {lab && <select className="input" aria-label="Source" value={filters.benchmark} onChange={(e) => set({ benchmark: e.target.value })}><option value="">Lab runs</option><option value="true">Benchmark runs</option></select>}
       {filtered && <button className="btn ghost" onClick={() => setP({})}>Clear filters</button>}</div>
       <Load q={q}>{(d) => <>{d.items.length ? <IncidentTable items={d.items} sort={{ by: sort, order, set: (by) => set({ sort: by, order: by === sort && order === "desc" ? "asc" : "desc" }) }} /> : <Empty title={filtered ? "No incidents match these filters" : "No incidents yet"}>{filtered ? <button className="btn" onClick={() => setP({})}>Clear filters</button> : <StartHere />}</Empty>}

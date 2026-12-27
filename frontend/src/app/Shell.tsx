@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChartNoAxesCombined, CircleHelp, FileText, FlaskConical, LayoutDashboard, LogOut, Menu, MessagesSquare, MonitorCheck, PanelLeft, Scale, ScrollText, Search, Server, Settings, ShieldAlert, SquareCheckBig, Waypoints } from "lucide-react";
+import { BellRing, BookOpen, ChartNoAxesCombined, CircleHelp, Crosshair, FileText, Grid3x3, LayoutDashboard, LogOut, Menu, MessagesSquare, MonitorCheck, PanelLeft, Radar, Scale, ScrollText, Search, Server, Settings, ShieldAlert, SquareCheckBig, Swords, Users, Waypoints } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { post } from "../api/client";
@@ -8,17 +8,17 @@ import { useSpotlight } from "../components/motion";
 import { Palette } from "../components/Palette";
 import { Spaces } from "../components/Spaces";
 import { sentence } from "../utils/format";
-import { GuideContext, useLab, useLive, useMe } from "./session";
+import { GuideContext, useCan, useLab, useLive, useMe } from "./session";
 
 const NAV = [
-  { group: "Operations", items: [["/overview", "Overview", LayoutDashboard], ["/systems", "My systems", MonitorCheck, "live"], ["/incidents", "Incidents", ShieldAlert], ["/assets", "Assets", Server]] },
-  { group: "Intelligence", items: [["/analyst", "AI analyst", MessagesSquare], ["/relationships", "Relationships", Waypoints], ["/evaluation", "Evaluation", ChartNoAxesCombined, "lab"]] },
-  { group: "Control", items: [["/response", "Response", SquareCheckBig], ["/playbooks", "Playbooks", BookOpen], ["/policies", "Policies", Scale], ["/lab", "Defense lab", FlaskConical, "lab"]] },
-  { group: "Administration", items: [["/reports", "Reports", FileText], ["/audit", "Audit", ScrollText], ["/settings", "Settings", Settings]] },
+  { group: "Operations", items: [["/overview", "Overview", LayoutDashboard], ["/wall", "Live wall", Radar], ["/systems", "My systems", MonitorCheck, "live"], ["/incidents", "Incidents", ShieldAlert], ["/response", "Response", SquareCheckBig], ["/lab", "Attack range", Swords, "lab"]] },
+  { group: "Intelligence", items: [["/hunt", "Hunt", Crosshair], ["/rules", "Detection rules", BellRing], ["/coverage", "ATT&CK coverage", Grid3x3], ["/analyst", "AI analyst", MessagesSquare], ["/relationships", "Relationships", Waypoints], ["/evaluation", "Evaluation", ChartNoAxesCombined, "lab"]] },
+  { group: "Control", items: [["/assets", "Assets", Server], ["/playbooks", "Playbooks", BookOpen], ["/policies", "Policies", Scale]] },
+  { group: "Administration", items: [["/reports", "Reports", FileText], ["/audit", "Audit", ScrollText], ["/team", "Team", Users, "admin"], ["/settings", "Settings", Settings]] },
 ] as const;
 
 export function Shell() {
-  const me = useMe(), lab = useLab(), live = useLive(), go = useNavigate(), client = useQueryClient(), { pathname } = useLocation();
+  const me = useMe(), admin = useCan("admin"), lab = useLab(), live = useLive(), go = useNavigate(), client = useQueryClient(), { pathname } = useLocation();
   const [rail, setRail] = useState(() => localStorage.getItem("aegis-rail") === "1"), [open, setOpen] = useState(false), [finding, setFinding] = useState(false);
   const [help, setHelp] = useState<"" | "guide" | "tour">(me.guide_seen ? "" : "guide");
   useSpotlight();
@@ -33,13 +33,14 @@ export function Shell() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const signOut = useMutation({ mutationFn: () => post("/auth/logout"), onSettled: () => { client.clear(); go("/login"); } });
-  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i[3] || i[3] === (lab ? "lab" : "live")) }));
+  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i[3] || (i[3] === "admin" ? admin : i[3] === (lab ? "lab" : "live"))) }));
   const play = useMemo(() => () => { setOpen(false); setHelp("guide"); }, []);
   const endTour = useCallback(() => setHelp(""), []);
   const closeGuide = (tour: boolean) => {
     setHelp(tour && innerWidth > 860 ? "tour" : "");
     if (!me.guide_seen) void post("/me/guide").then(() => client.invalidateQueries({ queryKey: ["me"] }), () => {}); // if it cannot be saved, the guide opens again next time
   };
+  if (pathname === "/wall") return <GuideContext.Provider value={play}><main id="content"><Outlet /></main></GuideContext.Provider>;
   return <GuideContext.Provider value={play}><div className={`shell ${rail ? "rail" : ""}`}>
     <a className="skip" href="#content">Skip to content</a>
     {open && <button className="scrim" aria-label="Close menu" onClick={() => setOpen(false)} />}
@@ -52,7 +53,7 @@ export function Shell() {
     <div className="main">
       <div className="top">
         <button className="btn ghost icon menu-btn" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}><Menu size={19} /></button>
-        <button className="find" onClick={() => setFinding(true)} aria-label="Search pages and incidents"><Search size={16} aria-hidden /><span>Search</span><kbd>Ctrl K</kbd></button>
+        <button className="find" onClick={() => setFinding(true)} aria-label="Search pages and incidents"><Search size={16} aria-hidden /><span>Go to anything</span><kbd>Ctrl K</kbd></button>
         <span className="grow" />
         <span role="status" className="row tight small muted hide-m"><span className={`livedot ${live.state === "live" ? "on" : ""}`} style={{ color: live.state === "live" ? "var(--success)" : live.state === "offline" ? "var(--critical)" : "var(--text-3)" }} />{live.state === "live" ? "Live" : live.state === "offline" ? "Reconnecting" : "Connecting"}</span>
         <span className="hide-m nowrap" style={{ textAlign: "right", lineHeight: 1.25 }}><div>{me.name}</div><div className="small faint">{sentence(me.role)}</div></span>

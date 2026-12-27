@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { still } from "../components/motion";
 import type { NodeId, Scene } from "./engine";
 
 export type Label = { id: NodeId | "core" | "intruder" | "staff"; name: string; note: string; tone: "" | "bad" | "warn" | "good" | "brass" };
-const still = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The canvas with real buttons laid over it, so everything in the picture also works from the keyboard. */
 export function Stage({ scene, labels, picked, onPick, inset, children }: { scene: Scene; labels: Label[]; picked: string; onPick: (id: string) => void; inset: { left: number; right: number; top: number; bottom: number }; children?: ReactNode }) {
