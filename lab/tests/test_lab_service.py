@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
+
 from service.main import create_app
 from service.store import LabError, LabStore
 
@@ -54,3 +55,22 @@ def test_symlinked_fixture_is_refused(tmp_path):
     with pytest.raises(LabError, match="symlink"):
         store.write_live("cfg-portal", b"x")
     assert outside.read_text() == "keep"
+
+
+def test_reads_stay_consistent_while_the_lab_changes(client):
+    """Regression: unlocked reads on the shared connection crashed or saw half of a reset."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    approved = client.get("/state", headers={"X-Lab-Token": "r"}).json()["state_hash"]
+
+    def read(_: int) -> tuple[int, str]:
+        r = client.get("/state", headers={"X-Lab-Token": "r"})
+        return r.status_code, r.json()["state_hash"]
+
+    def reset(_: int) -> tuple[int, str]:
+        r = client.post("/scenarios/reset", headers={"X-Lab-Token": "s"})
+        return r.status_code, r.json()["state_hash"]
+
+    with ThreadPoolExecutor(12) as pool:
+        results = list(pool.map(lambda i: reset(i) if i % 8 == 0 else read(i), range(240)))
+    assert set(results) == {(200, approved)}

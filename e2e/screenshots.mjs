@@ -1,0 +1,71 @@
+// Captures docs/screenshots from the running stack. It runs real lab scenarios first (resets the lab).
+import { mkdirSync } from "node:fs";
+import { chromium } from "@playwright/test";
+import { baseURL, password } from "./env.mjs";
+
+const out = new URL("../docs/screenshots/", import.meta.url).pathname;
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch();
+const setup = await browser.newContext({ baseURL });
+const page = await setup.newPage();
+await page.goto("/login");
+await page.getByLabel("Email").fill("responder@aegis.local");
+await page.getByLabel("Password").fill(password);
+await page.getByRole("button", { name: "Sign in" }).click();
+await page.waitForURL("**/overview");
+const get = async (path) => (await page.request.get(`/api/v1${path}`)).json();
+const { csrf_token } = await get("/me");
+const post = async (path, data = {}) => { const r = await page.request.post(`/api/v1${path}`, { data, headers: { "X-CSRF-Token": csrf_token } }); if (!r.ok()) throw new Error(`${path}: ${await r.text()}`); return r.json(); };
+const until = async (fn) => { for (let i = 0; i < 120; i++) { const v = await fn(); if (v) return v; await page.waitForTimeout(250); } throw new Error("Timed out"); };
+const reset = async () => { const { job_id } = await post("/lab/reset", { confirm: "RESET" }); await until(async () => (await get(`/jobs/${job_id}`)).status === "done"); };
+const incident = (id) => get(`/incidents/${id}`);
+async function run(scenario, mode, inject_failure = false) {
+  const { id } = await post("/lab/runs", { scenario, mode, seed: 1, inject_failure });
+  const done = await until(async () => { const r = await get(`/lab/runs/${id}`); return r.incident && ["AWAITING_APPROVAL", "RESOLVED"].includes(r.incident.status) && r; });
+  return done.incident.id;
+}
+async function approveAll(id) {
+  for (;;) {
+    const action = (await incident(id)).plans[0].actions.find((a) => a.status === "PROPOSED");
+    if (!action) return;
+    await post(`/actions/${action.id}/approve`, { action_hash: action.action_hash, reason: "Matches the cited evidence and the runbook" });
+    await post(`/actions/${action.id}/execute`);
+    await until(async () => ["AWAITING_APPROVAL", "RESOLVED", "ROLLBACK_PENDING"].includes((await incident(id)).status));
+  }
+}
+await reset();
+const files = await run("LAB-03", "rule_only"); await approveAll(files);
+const hijack = await run("LAB-04", "ai_assisted");
+const failed = await run("LAB-02", "ai_assisted", true); await approveAll(failed);
+const state = await setup.storageState();
+
+async function shot(name, path, width = 1440, height = 900, before) {
+  const context = await browser.newContext({ baseURL, storageState: state, viewport: { width, height }, deviceScaleFactor: 2 });
+  const p = await context.newPage();
+  await p.goto(path);
+  await p.locator("h1").waitFor();
+  await p.waitForTimeout(1200);
+  if (before) { await before(p); await p.waitForTimeout(500); }
+  await p.screenshot({ path: `${out}${name}.png` });
+  await context.close();
+}
+await shot("incident-rollback", `/incidents/${failed}?tab=response`);
+const exec = (await incident(failed)).plans[0].actions[0].execution.id;
+await post(`/executions/${exec}/rollback`, { reason: "Verification failed after the restore" });
+await until(async () => (await incident(failed)).status === "ROLLED_BACK");
+await reset();
+const live = await run("LAB-01", "ai_assisted");
+await Promise.all([
+  shot("overview", "/overview"), shot("overview-tablet", "/overview", 1024, 768), shot("overview-phone", "/overview", 390, 844),
+  shot("incident-resolved", `/incidents/${files}`),
+]);
+await Promise.all([
+  shot("hijack-denied", `/incidents/${hijack}?tab=response`),
+  shot("approval", `/incidents/${live}?tab=response`, 1440, 900, (p) => p.getByRole("button", { name: "Review and approve" }).first().click()),
+  shot("evaluation-safety", "/evaluation", 1440, 900, (p) => p.getByRole("tab", { name: "Agent safety" }).click()),
+  shot("evaluation-detection", "/evaluation"),
+]);
+await Promise.all([shot("lab", "/lab"), shot("relationships", `/relationships?incident=${live}`), shot("incident-phone", `/incidents/${live}?tab=response`, 390, 844)]);
+await reset();
+await browser.close();
+console.log(`Saved to ${out}`);

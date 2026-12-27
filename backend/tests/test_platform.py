@@ -3,11 +3,12 @@ import io
 from datetime import timedelta
 
 import pytest
-from conftest import approve_and_run, start
+from conftest import approve_and_run, drain, start
 from sqlalchemy import select
 
 from app.audit.service import activity, record, system_actor
 from app.incidents.state import TRANSITIONS, transition
+from app.lab_client import LabClient
 from app.models import AuditEvent, Incident, Job, LabRun
 from app.reports.service import safe_cell
 from app.util import DomainError, redact, utcnow
@@ -74,6 +75,19 @@ def test_overview_is_derived_from_records(as_role):
     assert out["kpis"]["recovery_rate"] == 1 and out["kpis"]["mttc_n"] == 1
     assert [s["count"] for s in out["lifecycle"]] == [1, 1, 1, 1, 1]
     assert sum(b["incidents"] for b in out["series"]) == 1
+
+
+def test_a_failed_fix_lowers_the_recovery_rate_even_after_a_lab_reset(as_role):
+    api = as_role("responder")
+    first = start(api, "LAB-02", inject_failure=True)
+    approve_and_run(api, first["plans"][0]["actions"][0])
+    assert api.post("/lab/reset", {"confirm": "RESET"}).status_code == 202
+    drain()
+    assert api.get(f"/incidents/{first['id']}").json()["status"] == "DISMISSED"
+    second = start(api, "LAB-02")
+    approve_and_run(api, second["plans"][0]["actions"][0])
+    kpis = api.get("/overview").json()["kpis"]
+    assert (kpis["recovery_rate"], kpis["recovery_n"]) == (0.5, 2)
 
 
 def test_incident_filters(as_role):
@@ -174,3 +188,13 @@ def test_response_benchmark_runs_the_real_pipeline(as_role, db):
     assert s["rule_only"]["unauthorized_executions"] == 0 and s["rule_only"]["false_resolutions"] == 0
     assert not s["ai_assisted"]["available"] and not s["manual"]["available"]
     assert as_role("viewer").get("/overview").json()["kpis"]["active"] == 0
+
+
+def test_a_broken_lab_reply_is_reported_as_unavailable(monkeypatch):
+    import httpx
+
+    broken = httpx.Client(base_url="http://lab", transport=httpx.MockTransport(lambda _: httpx.Response(500, text="Internal Server Error")))
+    monkeypatch.setattr("app.lab_client.client_factory", lambda: broken)
+    with pytest.raises(DomainError) as err:
+        LabClient().state()
+    assert (err.value.status, err.value.code) == (503, "lab_unavailable")

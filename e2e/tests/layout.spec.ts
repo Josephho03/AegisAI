@@ -1,0 +1,32 @@
+import { expect, test } from "@playwright/test";
+import { get, signIn } from "./helpers";
+
+const PAGES = ["overview", "incidents", "assets", "assets/asset-documents", "relationships", "analyst", "response", "playbooks", "policies", "lab", "evaluation", "reports", "audit", "settings"];
+
+for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["tablet", 1024, 768, false], ["phone, reduced motion", 390, 844, true]] as const) {
+  test(`every page renders without errors or sideways scrolling: ${name}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: reduced ? "reduce" : "no-preference" });
+    const page = await context.newPage(), problems: string[] = [];
+    await signIn(page, "admin");
+    page.on("console", (m) => { if (m.type() === "error") problems.push(`${page.url()}: ${m.text()}`); });
+    page.on("pageerror", (e) => problems.push(`${page.url()}: ${e.message}`));
+    const incident = (await get(page.request, "/incidents?size=1")).items[0];
+    for (const path of [...PAGES, ...(incident ? [`incidents/${incident.id}`, `incidents/${incident.id}?tab=evidence`, `reports/${incident.id}`] : [])]) {
+      await page.goto(`/${path}`);
+      await expect(page.locator("h1")).toBeVisible();
+      await page.waitForLoadState("load");
+      await expect(page.locator(".skel")).toHaveCount(0);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (over > 0) problems.push(`${path}: ${over}px too wide`);
+    }
+    if (reduced) {
+      const slow = await page.evaluate(() => [...document.querySelectorAll("*")].filter((e) => parseFloat(getComputedStyle(e).animationDuration) > 0.01).length);
+      expect(slow).toBe(0);
+      await page.getByRole("button", { name: /menu/i }).first().click();
+      await page.getByRole("link", { name: "Assets" }).click();
+      await expect(page.getByRole("heading", { name: "Assets" })).toBeVisible();
+    }
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+}

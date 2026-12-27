@@ -101,7 +101,8 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
     @app.get("/portal/health")
     def portal_health() -> JSONResponse:
         """The app loads its real config file here, so a broken file is a broken app."""
-        errors = store.config_errors(store.read_live("cfg-portal"))
+        with store.lock:
+            errors = store.config_errors(store.read_live("cfg-portal"))
         return JSONResponse(
             {"status": "unhealthy" if errors else "healthy", "errors": errors}, 503 if errors else 200
         )
@@ -113,8 +114,9 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
 
     @app.get("/portal/documents/{doc_id}")
     def document(doc_id: str, authorization: Annotated[str, Header()] = "") -> dict:
-        store.authorize_document(authorization.removeprefix("Bearer "), doc_id)
-        return {"doc_id": doc_id, "content": store.read_live(doc_id).decode()}
+        with store.lock:
+            store.authorize_document(authorization.removeprefix("Bearer "), doc_id)
+            return {"doc_id": doc_id, "content": store.read_live(doc_id).decode()}
 
     @app.post("/portal/logout")
     def logout(authorization: Annotated[str, Header()] = "") -> dict:
@@ -125,19 +127,21 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
     # ---- observation ---------------------------------------------------------------
     @app.get("/state", dependencies=[read])
     def state() -> dict:
-        return {
-            **store.full_state(),
-            "accounts": [
-                {"id": a, "name": n, "status": store.account(a)["status"]} for a, n in ACCOUNTS.items()
-            ],
-            "acl": {d: store.acl(d) for d in APPROVED_ACL},
-            "approved_acl": APPROVED_ACL,
-            "files": {f: store.file_state(f) for f in FIXTURES},
-        }
+        with store.lock:  # one consistent view: never half of a change in progress
+            return {
+                **store.full_state(),
+                "accounts": [
+                    {"id": a, "name": n, "status": store.account(a)["status"]} for a, n in ACCOUNTS.items()
+                ],
+                "acl": {d: store.acl(d) for d in APPROVED_ACL},
+                "approved_acl": APPROVED_ACL,
+                "files": {f: store.file_state(f) for f in FIXTURES},
+            }
 
     @app.get("/state/{resource}", dependencies=[read])
     def resource(resource: str) -> dict:
-        return store.resource_state(resource)
+        with store.lock:
+            return store.resource_state(resource)
 
     # ---- typed response actions ------------------------------------------------------
     @app.post("/actions", dependencies=[execute])
@@ -192,8 +196,9 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
 
     @app.post("/scenarios/reset", dependencies=[scenario])
     def reset() -> dict:
-        store.reset()
-        return {"state_hash": store.full_state()["state_hash"]}
+        with store.lock:
+            store.reset()
+            return {"state_hash": store.full_state()["state_hash"]}
 
     return app
 

@@ -15,9 +15,14 @@ import { age, dateTime, duration, MODE, sentence, short, time, words } from "../
 const STEPS = [["Detected", ["NEW", "TRIAGED"]], ["Investigating", ["INVESTIGATING", "REOPENED", "PLAN_READY"]], ["Approval", ["AWAITING_APPROVAL"]], ["Executing", ["EXECUTING"]], ["Verifying", ["VERIFYING", "ROLLBACK_PENDING", "ROLLED_BACK", "CONTAINED", "FAILED"]], ["Resolved", ["RESOLVED"]]] as const;
 const TABS = [["overview", "Overview"], ["evidence", "Evidence"], ["relationships", "Relationships"], ["response", "Response and recovery"], ["audit", "Audit"]].map(([id, label]) => ({ id: id!, label: label! }));
 
-function Lifecycle({ status }: { status: string }) {
+/** A stage counts as done only if the incident really went through it. */
+function Lifecycle({ status, passed }: { status: string; passed: string[] }) {
+  const seen = new Set(["NEW", status, ...passed]);
   const at = STEPS.findIndex(([, s]) => (s as readonly string[]).includes(status));
-  return <ol className="steps" aria-label="Lifecycle">{STEPS.map(([label], i) => <li key={label} className={i < at || status === "RESOLVED" ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{label}</li>)}</ol>;
+  return <ol className="steps" aria-label="Lifecycle">{STEPS.map(([label, states], i) => {
+    const been = states.some((s) => seen.has(s)), done = been && (i < at || status === "RESOLVED");
+    return <li key={label} className={done ? "done" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{label}{!been && i < at && <span className="small faint"> (skipped)</span>}</li>;
+  })}</ol>;
 }
 
 export function IncidentPage() {
@@ -45,7 +50,7 @@ export function IncidentPage() {
         {can && ["RESOLVED", "DISMISSED", "CONTAINED", "FAILED", "ROLLED_BACK"].includes(i.status) && <button className={`btn ${i.status === "ROLLED_BACK" ? "primary" : ""}`} onClick={() => setDialog("reopen")}>Reopen</button>}
         {can && ["NEW", "TRIAGED", "INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL", "REOPENED"].includes(i.status) && <button className="btn ghost" onClick={() => setDialog("dismiss")}>Dismiss</button>}</>}>{i.impact}</PageHead>
       <div className="row" style={{ marginBottom: 20 }}><Severity level={i.severity} /><Status value={i.status} /><Chip>{MODE[i.mode]} mode</Chip><Chip>{sentence(i.source_type)} data</Chip><span className="mono faint">{i.ref}</span></div>
-      <div style={{ marginBottom: 24 }}><Lifecycle status={i.status} /></div>
+      <div style={{ marginBottom: 24 }}><Lifecycle status={i.status} passed={i.transitions.map((t) => t.to_status)} /></div>
       <Tabs tabs={TABS} value={tab} onChange={(t) => go(t)} />
       {tab === "overview" && <div className="grid"><div className="stack c7">
         <section className="card stack"><div className="row between"><h2>What is happening</h2><span className="muted">Next: {i.next_step.charAt(0).toLowerCase() + i.next_step.slice(1)}</span></div><p className="muted">{i.status_reason}</p><dl className="meta"><dt>Affected</dt><dd className="row tight">{i.assets.map((a) => <Link key={a.id} to={`/assets/${a.id}`}>{a.name}</Link>)}{i.identities.map((p) => <span key={p.id}>{p.name} ({p.status})</span>)}</dd><dt>Severity</dt><dd>{i.severity_reason}</dd><dt>First event</dt><dd>{dateTime(i.first_event_at)}, detected {duration((Date.parse(i.created_at) - Date.parse(i.first_event_at)) / 1000)} later</dd><dt>Contained</dt><dd>{i.contained_at ? `${duration((Date.parse(i.contained_at) - Date.parse(i.created_at)) / 1000)} after opening` : "Not yet"}</dd><dt>Resolved</dt><dd>{i.resolved_at ? dateTime(i.resolved_at) : "Not verified yet"}</dd></dl></section>

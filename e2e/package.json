@@ -1,0 +1,7 @@
+{
+  "name": "aegis-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "playwright test", "screenshots": "node screenshots.mjs" },
+  "devDependencies": { "@playwright/test": "1.63.0", "@types/node": "^24" }
+}

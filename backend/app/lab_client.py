@@ -37,7 +37,10 @@ class LabClient:
             response = self._http.request(method, path, headers=headers, json=json)
         except httpx.HTTPError as err:
             raise DomainError(503, "lab_unavailable", "The lab service did not respond.") from err
-        body = response.json()
+        try:
+            body = response.json()
+        except ValueError as err:
+            raise DomainError(503, "lab_unavailable", "The lab service returned an invalid reply.") from err
         if response.status_code >= 400 and "code" in body:
             raise DomainError(response.status_code, body["code"], body["message"])
         if response.status_code == 422:

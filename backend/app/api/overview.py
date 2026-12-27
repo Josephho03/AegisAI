@@ -55,8 +55,6 @@ def overview(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") ->
     for i in incidents:
         series[slot(i.created_at)]["incidents"] += 1  # type: ignore[operator]
 
-    contained = [(i.contained_at - i.created_at).total_seconds() for i in incidents if i.contained_at]
-    finished = [i for i in incidents if i.status in ("RESOLVED", "CONTAINED", "FAILED", "ROLLED_BACK")]
     resolved = [i for i in incidents if i.status == "RESOLVED"]
 
     ids = [i.id for i in incidents]
@@ -67,6 +65,10 @@ def overview(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") ->
     executed = set(db.scalars(select(ResponsePlan.incident_id).join(ResponseAction, ResponseAction.plan_id == ResponsePlan.id)
                               .join(Execution, Execution.action_id == ResponseAction.id)
                               .where(ResponsePlan.incident_id.in_(ids), Execution.status == "EXECUTED")))
+    contained = [(i.contained_at - i.created_at).total_seconds() for i in incidents if i.contained_at and i.id in executed]
+    # Anything that was acted on counts, so a failed fix that is later dismissed still lowers the rate.
+    working = {i.id for i in active}
+    finished = [i for i in incidents if i.id not in working and (i.id in executed or i.status == "RESOLVED")]
     lifecycle = [
         {"stage": "detected", "label": "Detected", "count": len(ids)},
         {"stage": "investigated", "label": "Investigated", "count": len(reached.get("PLAN_READY", set()))},

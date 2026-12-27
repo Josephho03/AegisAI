@@ -1,8 +1,10 @@
 {
-  "id": "evl_2294bef758ca4ba7a4f0",
+  "id": "evl_7141611ffb104f979fad",
   "kind": "retrieval",
-  "finished_at": "2026-12-27 12:29:58.709993+00:00",
-  "config": {},
+  "finished_at": "2026-12-27 12:43:21.125131+00:00",
+  "config": {
+    "seeds": 5
+  },
   "results": {
     "methods": {
       "lexical": {

@@ -18,7 +18,6 @@ import pytest  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from argon2 import PasswordHasher  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from service.main import create_app as create_lab  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 import app.ai.providers as providers  # noqa: E402
@@ -34,6 +33,7 @@ from app.models import Asset, Identity, Membership, Policy, User, Workspace  # n
 from app.policies.gateway import DEFAULT_POLICY  # noqa: E402
 from app.seed import seed  # noqa: E402
 from app.util import new_id, utcnow  # noqa: E402
+from service.main import create_app as create_lab  # noqa: E402
 
 # Real Argon2, cheap cost: hashing strength is not what these tests measure.
 hasher = auth.hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)

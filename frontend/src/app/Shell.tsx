@@ -43,7 +43,7 @@ export function Shell() {
         <span className="grow" />
         <span className="hide-m"><Chip icon={<ListTree size={13} aria-hidden />}>{me.workspace}</Chip></span>
         <span role="status" className="hide-m"><Chip tone={live.state === "live" ? "good" : live.state === "offline" ? "bad" : ""}>{live.state === "live" ? "Live" : live.state === "offline" ? "Reconnecting" : "Connecting"}</Chip></span>
-        <span className="hide-m" style={{ textAlign: "right", lineHeight: 1.25 }}><div>{me.name}</div><div className="small faint">{sentence(me.role)}</div></span>
+        <span className="hide-m nowrap" style={{ textAlign: "right", lineHeight: 1.25 }}><div>{me.name}</div><div className="small faint">{sentence(me.role)}</div></span>
         <button className="btn ghost icon" aria-label="Sign out" title="Sign out" onClick={() => signOut.mutate()}><LogOut size={17} /></button>
       </div>
       <main id="content" className="page" key={pathname}><Outlet /></main>

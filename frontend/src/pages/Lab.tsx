@@ -36,6 +36,18 @@ function Replay({ run }: { run: LabRunDetail }) {
     <div className="progress" aria-hidden><i style={{ width: `${run.events.length ? (at / run.events.length) * 100 : 0}%` }} /></div><EventTimeline events={run.events.slice(0, at)} freshId={playing ? run.events[at - 1]?.id : undefined} /></div>;
 }
 
+/** The reset runs in the worker, so wait for its real outcome before saying it happened. */
+async function resetLab() {
+  const { job_id } = await post<{ job_id: string }>("/lab/reset", { confirm: "RESET" });
+  for (let i = 0; i < 60; i++) {
+    const job = await api<{ status: string; error: string }>(`/jobs/${job_id}`);
+    if (job.status === "done") return;
+    if (job.status === "failed") throw new Error(job.error || "The reset failed.");
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error("The reset is still waiting. Check that the worker is running.");
+}
+
 export function Lab() {
   const [p, setP] = useSearchParams(), can = useCan("lab"), { last } = useLive();
   const [scenario, setScenario] = useState("LAB-02"), [mode, setMode] = useState<Mode>("ai_assisted"), [seed, setSeed] = useState("1"), [fail, setFail] = useState(false), [resetting, setResetting] = useState(false);
@@ -57,5 +69,5 @@ export function Lab() {
         {!id ? <Empty title="No runs yet">Choose a scenario above and run it.</Empty> : <Load q={run}>{(r) => <>{r.error && <Notice tone="bad">{r.error}</Notice>}{r.incident && <Notice tone={r.incident.status === "RESOLVED" ? "good" : r.incident.status === "ROLLBACK_PENDING" ? "bad" : "warn"}><b>{r.incident.ref}: {sentence(r.incident.status)}.</b> <Link to={`/incidents/${r.incident.id}`}>{r.incident.status === "AWAITING_APPROVAL" ? "Review the response" : "Open the incident"}</Link></Notice>}
           <dl className="meta"><dt>Lab state</dt><dd className="mono">{short(r.before_hash)} → {short(r.after_hash)}</dd></dl><h3>Pipeline</h3><ol className="timeline">{r.timeline.map((a) => <li key={a.id} className={`${a.kind === "policy.denied" || a.kind === "job.failed" ? "bad" : a.message.includes("RESOLVED") || a.kind === "verification" ? "good" : ""} ${a.id === last?.id ? "fresh" : ""}`}><time>{time(a.at)}</time><span className="dot" /><div className="body">{readable(a.message)}</div></li>)}</ol>{r.events.length > 0 && <><h3>Events the lab produced</h3><Replay run={r} /></>}</>}</Load>}</section>
         <section className="card c4 stack" style={{ alignSelf: "start" }}><h2>Recent runs</h2>{runs.data?.items.length ? <ul className="stack s">{runs.data.items.map((r) => <li key={r.id}><button className="evrow" aria-current={r.id === id} onClick={() => setP({ run: r.id })}><span><span className="title">{r.scenario}</span> <span className="muted">{MODE[r.mode]}, seed {r.seed}{r.inject_failure && ", failure drill"}</span><br /><span className="small faint">{dateTime(r.created_at)}</span></span>{r.id === id && <Chip tone="info">Shown</Chip>}</button></li>)}</ul> : <p className="muted">None yet.</p>}</section></div></div>; }}</Load>
-    {resetting && <Modal title="Reset the lab" onClose={() => setResetting(false)}><p>This restores the lab's files, accounts and access lists, and dismisses open lab incidents. Audit history and finished incidents are kept.</p><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={() => setResetting(false)}>Cancel</button><button className="btn danger" disabled={act.isPending} onClick={() => act.mutate(() => post("/lab/reset", { confirm: "RESET" }), { onSettled: () => setResetting(false) })}>Reset lab</button></div></Modal>}</>;
+    {resetting && <Modal title="Reset the lab" onClose={() => setResetting(false)}><p>This restores the lab's files, accounts and access lists, and dismisses open lab incidents. Audit history and finished incidents are kept.</p><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={() => setResetting(false)}>Cancel</button><button className="btn danger" disabled={act.isPending} onClick={() => act.mutate(resetLab, { onSettled: () => setResetting(false) })}>{act.isPending ? "Resetting…" : "Reset lab"}</button></div></Modal>}</>;
 }
