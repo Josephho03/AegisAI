@@ -8,14 +8,16 @@ from sqlalchemy import select, text
 
 from ..ai.providers import provider_for
 from ..ai.providers import status as ai_status
+from ..alerts import service as alerts
 from ..audit.service import Actor, record
 from ..auth.service import COOKIE, change_password, hash_token, limiter, login, logout, memberships
 from ..config import get_settings
 from ..detection import anomaly
+from ..jobs.queue import enqueue
 from ..lab_client import LabClient
 from ..models import AuthSession, Job, ModelRecord, User
-from ..util import DomainError, utcnow
-from .deps import Db, Reader
+from ..util import DomainError, new_id, utcnow
+from .deps import Admin, Db, Reader, SignedIn
 from .serialize import row
 
 router = APIRouter()
@@ -24,6 +26,7 @@ router = APIRouter()
 class LoginBody(BaseModel):
     email: str = Field(max_length=200)
     password: str = Field(max_length=200)
+    code: str = Field(default="", max_length=20)
 
 
 @router.get("/public")
@@ -38,7 +41,16 @@ def sign_in(body: LoginBody, request: Request, response: Response, db: Db) -> di
     client = request.client.host if request.client else "unknown"
     limiter.check(f"login:{client}", 20, 60)
     limiter.check(f"login:{body.email.lower()}", 8, 60)
-    token, user = login(db, body.email, body.password)
+    try:
+        token, user = login(db, body.email, body.password, body.code, request.headers.get("user-agent", ""))
+    except DomainError as err:
+        db.rollback()
+        if err.code in ("invalid_login", "second_factor_wrong"):
+            # Recorded the same way for unknown addresses, so the answer takes equally long and says nothing.
+            known = db.scalar(select(User.id).where(User.email == body.email.strip().lower()))
+            record(db, Actor("sign-in page", "system", "ws-live"), "auth.login_failed", "user", known or "unknown", "failure", err.code)
+            db.commit()
+        raise
     db.flush()
     here = db.get_one(AuthSession, hash_token(token)).workspace_id
     role = next(r for w, r in memberships(db, user.id) if w.id == here)
@@ -50,7 +62,7 @@ def sign_in(body: LoginBody, request: Request, response: Response, db: Db) -> di
 
 
 @router.post("/auth/logout")
-def sign_out(who: Reader, response: Response, db: Db) -> dict[str, Any]:
+def sign_out(who: SignedIn, response: Response, db: Db) -> dict[str, Any]:
     logout(db, who)
     record(db, who.actor, "auth.logout", "user", who.user_id)
     db.commit()
@@ -59,11 +71,11 @@ def sign_out(who: Reader, response: Response, db: Db) -> dict[str, Any]:
 
 
 @router.get("/me")
-def me(who: Reader, db: Db) -> dict[str, Any]:
+def me(who: SignedIn, db: Db) -> dict[str, Any]:
     mine = [{"id": w.id, "name": w.name, "is_lab": w.is_lab} for w, _ in memberships(db, who.user_id)]
     return {"email": who.email, "name": who.name, "role": who.role, "permissions": sorted(who.permissions),
             "csrf_token": who.csrf_token, "workspace": next(w for w in mine if w["id"] == who.workspace_id), "workspaces": mine,
-            "guide_seen": who.guide_seen}
+            "guide_seen": who.guide_seen, "user_id": who.user_id, "must_change_password": who.must_change_password, "second_factor": who.second_factor}
 
 
 class Switch(BaseModel):
@@ -92,12 +104,22 @@ class PasswordBody(BaseModel):
 
 
 @router.post("/me/password")
-def new_password(body: PasswordBody, who: Reader, db: Db) -> dict[str, Any]:
+def new_password(body: PasswordBody, who: SignedIn, db: Db) -> dict[str, Any]:
     limiter.check(f"password:{who.user_id}", 5, 60)
     change_password(db, who, body.current, body.new)
     record(db, who.actor, "auth.password_changed", "user", who.user_id)
     db.commit()
     return {"ok": True}
+
+
+@router.post("/settings/alerts/test", status_code=202)
+def test_alert(who: Admin, db: Db) -> dict[str, str]:
+    if not alerts.status()["on"]:
+        raise DomainError(409, "alerts_off", alerts.status()["detail"])
+    job = enqueue(db, who.workspace_id, "alert", {}, f"alert:test:{new_id('n')}")
+    record(db, who.actor, "alert.test", "workspace", who.workspace_id)
+    db.commit()
+    return {"job_id": job.id}
 
 
 @router.get("/settings/status")
@@ -116,7 +138,7 @@ def settings_status(who: Reader, db: Db) -> dict[str, Any]:
     return {
         "database": {"ok": True, "detail": "Connected"}, "lab": lab,
         "queue": {"ok": age < 30, "detail": "Idle" if not waiting else f"{len(waiting)} job(s), oldest {int(age)} s. Is the worker running?" if age >= 30 else f"{len(waiting)} job(s) in progress"},
-        "ai": ai_status(),
+        "ai": ai_status(), "alerts": alerts.status(),
         "anomaly_model": {"ok": loaded is not None, "record": row(model) if model else None, "detail": loaded[1]["version"] if loaded else "Not trained. Rules still run."},
         "limits": {"plan_ttl_minutes": cfg.plan_ttl_minutes, "session_hours": cfg.session_hours, "max_body_bytes": cfg.max_body_bytes},
         "capabilities": {s: bool(getattr(cfg, f"lab_{s}_token")) for s in ("read", "execute", "scenario")},

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
@@ -26,6 +29,9 @@ class Sensor(Base):
     last_seen: Mapped[TsNull]
     scanned_at: Mapped[TsNull]
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    inventory: Mapped[Json] = mapped_column(default=dict)  # accounts, open ports and startup items seen last
+    inventory_at: Mapped[TsNull]
+    approved_inventory: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     created_by: Mapped[Str]
     created_at: Mapped[Ts]
 

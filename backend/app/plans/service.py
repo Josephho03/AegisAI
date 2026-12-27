@@ -20,6 +20,8 @@ from ..policies.gateway import (
     ActionProposal,
     action_hash,
     active_policy,
+    approvals_needed,
+    approvers,
     evaluate,
     record_decision,
 )
@@ -156,12 +158,14 @@ def current_approval(db: Session, action_id: str) -> Approval | None:
                      .order_by(Approval.created_at.desc()).limit(1))
 
 
-def _approve(db: Session, plan: ResponsePlan, action: ResponseAction, actor: Actor, reason: str) -> None:
+def _approve(db: Session, plan: ResponsePlan, action: ResponseAction, actor: Actor, reason: str, needed: int = 1) -> None:
     db.add(Approval(id=new_id("apr"), action_id=action.id, action_hash=action.action_hash or "", actor=actor.name,
                     actor_role=actor.role, decision="approve", reason=reason, created_at=utcnow(),
                     expires_at=plan.expires_at))
-    action.status = "APPROVED"
     db.flush()
+    if len(approvers(db, action, utcnow())) >= needed:
+        action.status = "APPROVED"
+        db.flush()
 
 
 def decide(db: Session, actor: Actor, action_id: str, decision: str, reason: str, reviewed_hash: str
@@ -174,8 +178,11 @@ def decide(db: Session, actor: Actor, action_id: str, decision: str, reason: str
         raise DomainError(409, "plan_expired", "This plan expired. Generate a new one and review it again.")
     if reviewed_hash != action.action_hash or action_hash(plan, action) != action.action_hash:
         raise DomainError(409, "action_changed", "The action differs from the one you reviewed. Reload and review again.")
+    needed = approvals_needed(active_policy(db, incident.workspace_id), action.action_type)
     if decision == "approve":
-        _approve(db, plan, action, actor, reason)
+        if actor.name in approvers(db, action, utcnow()):
+            raise DomainError(409, "second_person_needed", "You already approved this. Policy asks for a second person.")
+        _approve(db, plan, action, actor, reason, needed)
     else:
         db.add(Approval(id=new_id("apr"), action_id=action.id, action_hash=action.action_hash or "",
                         actor=actor.name, actor_role=actor.role, decision="reject", reason=reason,
@@ -184,8 +191,9 @@ def decide(db: Session, actor: Actor, action_id: str, decision: str, reason: str
     record(db, actor, f"action.{decision}", "action", action.id, reason=reason,
            correlation_id=incident.lab_run_id or "",
            details={"incident": incident.id, "action_hash": action.action_hash, "action_type": action.action_type})
+    waiting = " and a second person must approve too" if decision == "approve" and action.status == "PROPOSED" else ""
     activity(db, incident.workspace_id, f"action.{decision}",
-             f"{actor.name} {'approved' if decision == 'approve' else 'rejected'} {CATALOG[action.action_type].title.lower()}",
+             f"{actor.name} {'approved' if decision == 'approve' else 'rejected'} {CATALOG[action.action_type].title.lower()}{waiting}",
              incident.id, incident.lab_run_id, action_id=action.id)
     return incident, action
 

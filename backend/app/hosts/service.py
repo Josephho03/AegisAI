@@ -15,6 +15,7 @@ from ..audit.service import Actor, activity, record
 from ..models import Asset, Baseline, HostFile, Identity, Sensor
 from ..telemetry.service import EventIn
 from ..util import DomainError, digest, new_id, utcnow
+from . import inventory
 
 ONLINE = timedelta(seconds=90)
 ENROLL_TTL = timedelta(minutes=30)
@@ -236,7 +237,7 @@ def refresh_health(db: Session, sensor: Sensor) -> None:
     asset, c = db.get(Asset, sensor.asset_id), counts(db, sensor)
     if asset:
         asset.last_seen = sensor.last_seen or asset.last_seen
-        asset.health = "unknown" if not is_online(sensor) else "degraded" if c["changed"] else "healthy"
+        asset.health = "unknown" if not is_online(sensor) else "degraded" if c["changed"] or inventory.view(sensor)["new"] else "healthy"
 
 
 def view(db: Session, sensor: Sensor) -> dict[str, Any]:
@@ -245,4 +246,5 @@ def view(db: Session, sensor: Sensor) -> dict[str, Any]:
     stamp: datetime | None = sensor.last_seen
     return {"id": sensor.id, "asset_id": sensor.asset_id, "name": asset.name if asset else "", "state": state, "platform": sensor.platform,
             "version": sensor.version, "folders": sensor.folders, "allow_restore": sensor.allow_restore, "sources": sensor.sources,
-            "last_seen": stamp.isoformat() if stamp else None, "health": asset.health if asset else "unknown", "counts": counts(db, sensor)}
+            "last_seen": stamp.isoformat() if stamp else None, "health": asset.health if asset else "unknown", "counts": counts(db, sensor),
+            "inventory": {k: v for k, v in inventory.view(sensor).items() if k != "items"}}

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..models import Asset, Event, Identity
 from ..util import DomainError, canonical, digest, new_id, redact, utcnow
 
-EVENT_TYPES = Literal["auth", "file_access", "integrity", "acl_change", "artifact", "app_health", "posture"]
+EVENT_TYPES = Literal["auth", "file_access", "integrity", "acl_change", "artifact", "app_health", "posture", "inventory"]
 
 
 class EventIn(BaseModel):

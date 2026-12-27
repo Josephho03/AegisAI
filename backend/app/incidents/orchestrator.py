@@ -23,7 +23,9 @@ from ..util import DomainError, new_id, utcnow
 from .state import ACTIVE, transition
 
 MODES = ("manual", "rule_only", "ai_assisted")
-SCENARIOS = ("LAB-01", "LAB-02", "LAB-03", "LAB-04")
+# What each scenario touches. Two runs may overlap in time only when these do not.
+TOUCHES = {"LAB-01": {"identity"}, "LAB-02": {"portal"}, "LAB-03": {"documents"}, "LAB-04": {"helpdesk"}, "LAB-05": {"identity", "portal", "documents"}}
+SCENARIOS = tuple(TOUCHES)
 
 
 def process_events(db: Session, workspace_id: str, items: list[EventIn], mode: str = "rule_only"
@@ -102,8 +104,7 @@ def busy_reason(db: Session, workspace_id: str, scenario: str | None) -> str | N
         return "Another lab run is still in progress."
     for incident, staged in db.execute(select(Incident, LabRun.scenario).join(LabRun, LabRun.id == Incident.lab_run_id).where(
             Incident.workspace_id == workspace_id, Incident.status.in_(ACTIVE))):
-        # Scenarios act on disjoint lab resources, so only the same scenario can collide.
-        if scenario in (None, staged):
+        if scenario is None or TOUCHES[scenario] & TOUCHES[staged]:
             return f"INC-{incident.number:04d} is still open on this lab asset. Finish it or reset the lab first."
     return None
 
@@ -132,19 +133,20 @@ def run_scenario(db: Session, run: LabRun, benchmark: bool = False) -> Incident 
     if run.after_hash is None:
         run.before_hash, run.after_hash = result["before"], result["after"]
     items = [EventIn.model_validate(e) for e in result["events"]]
-    added, _, incidents = process_events(db, workspace_id, items, run.mode)
-    incident = db.scalar(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)) or (
-        incidents[0] if incidents else None)
+    added, _, _ = process_events(db, workspace_id, items, run.mode)
+    incidents = list(db.scalars(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)))
+    incident = incidents[0] if incidents else None
     activity(db, workspace_id, "telemetry", f"{added} events collected from the lab", incident.id if incident else None, run.id)
-    if incident:
-        run.incident_id, incident.is_benchmark = incident.id, benchmark
+    for each in incidents:
+        each.is_benchmark = benchmark
+    run.incident_id = incident.id if incident else None
     sync_lab_state(db, workspace_id)
     db.commit()
-    if incident and run.mode != "manual" and incident.status == "NEW":
-        begin_investigation(db, incident, actor)
-        db.commit()
-    if incident and run.mode != "manual":
-        run_investigation(db, incident, actor)
+    for each in incidents if run.mode != "manual" else []:
+        if each.status == "NEW":
+            begin_investigation(db, each, actor)
+            db.commit()
+        run_investigation(db, each, actor)
     run.status, run.finished_at = "completed", utcnow()
     activity(db, workspace_id, "lab.finished", f"{run.scenario} is staged. The incident continues from here",
              run.incident_id, run.id)

@@ -15,7 +15,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Asset, Baseline, Detection, Event, HostFile, Incident
+from ..models import Asset, Baseline, Detection, Event, HostFile, Incident, IncidentEvidence
 from ..policies.gateway import scope_entry
 from ..util import new_id, utcnow
 
@@ -30,7 +30,12 @@ TITLES = {
     "host_account_compromise": "Sign-in to {who} on {asset} after repeated failures",
     "host_file_change": "Approved files changed on {asset}",
     "repo_exposure": "Security settings changed on {asset}",
+    "host_inventory_change": "Something new on {asset}",
+    "rule_match": "{rule}",
 }
+NEW_ITEMS = {"account": ("R-HOST-20", "New account on this computer"), "port": ("R-HOST-21", "New port open to the network"),
+             "startup": ("R-HOST-22", "New or changed startup item")}
+LEVELS = ("low", "medium", "high", "critical")
 FEATURES = ("failed sign-ins", "successful sign-ins", "different accounts tried", "different source addresses")
 
 
@@ -84,6 +89,11 @@ def detect(db: Session, workspace_id: str, events: list[Event]) -> list[Detectio
         elif e.event_type == "integrity" and e.action == "created":
             found.append(_put(db, workspace_id, e.asset_id, "R-HOST-11", e.fields["resource"], incident_type=None, event_ids=[e.id],
                               title="New file in a watched folder", explanation={"why": f"{e.fields['path']} was not there when the folder was approved."}))
+        elif e.event_type == "inventory" and e.outcome == "mismatch":
+            detector, title = NEW_ITEMS[e.fields["kind"]]
+            found.append(_put(db, workspace_id, e.asset_id, detector, e.fields["resource"], incident_type="host_inventory_change", event_ids=[e.id],
+                              title=title, explanation={"why": f"{e.fields['label']} was not there when a person approved this computer."
+                                                        if e.action != "startup_changed" else f"{e.fields['label']} is different from the approved one."}))
         elif e.event_type == "posture":
             found.append(_put(db, workspace_id, e.asset_id, "R-REPO-01", e.id, incident_type="repo_exposure", event_ids=[e.id],
                               title="Repository settings differ from the approved ones",
@@ -192,5 +202,15 @@ def assess(db: Session, incident: Incident, events: list[Event]) -> tuple[str, s
         many = len(last) >= 10
         return ("critical" if many else "high", "Many approved files changed close together, as ransomware would do." if many else "A file a person approved is no longer the same.",
                 f"{len(last)} approved file(s) on {name} changed{f', {gone} of them deleted' if gone else ''}.")
+    if kind == "host_inventory_change":
+        items = {e.fields["resource"]: e for e in events if e.event_type == "inventory" and e.outcome == "mismatch"}
+        only_ports = all(e.fields["kind"] == "port" for e in items.values())
+        return ("medium" if only_ports else "high", "A new port can be an ordinary program that was just installed." if only_ports else "New accounts and startup items are how intruders keep their access.",
+                f"New on {name}: {', '.join(e.fields['label'] for e in list(items.values())[:4])}{' and more' if len(items) > 4 else ''}.")
+    if kind == "rule_match":
+        rows = db.scalars(select(Detection).join(IncidentEvidence, IncidentEvidence.ref_id == Detection.id)
+                          .where(IncidentEvidence.incident_id == incident.id, Detection.incident_type == "rule_match")).all()
+        level = max((d.explanation.get("severity", "medium") for d in rows), key=LEVELS.index, default="medium")
+        return level, "Set by the person who wrote the rule or the watchlist entry.", " ".join(dict.fromkeys(d.explanation["why"] for d in rows))[:500]
     fields = sorted({c["field"] for e in events for c in e.fields.get("changes", [])})
     return "high", "Settings that protect the code are different from the approved ones.", f"Changed on {name}: {', '.join(fields)}."

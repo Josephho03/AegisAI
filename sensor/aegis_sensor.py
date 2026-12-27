@@ -3,9 +3,10 @@
 
 One file, standard library only, so you can read all of it before you run it.
 
-What it reads   sign-in records from the operating system, and the folders you name with --watch.
-What it sends   account names, source addresses, file paths, sizes and SHA-256 hashes.
-                File contents never leave this computer.
+What it reads   sign-in records from the operating system, the folders you name with --watch, and the
+                names of local accounts, open ports and programs that start by themselves.
+What it sends   account names, source addresses, port numbers, file paths, sizes and SHA-256 hashes.
+                File contents never leave this computer. --no-inventory leaves out accounts, ports and startup.
 What it changes nothing, unless you start it with --allow-restore. Then it can put back one approved
                 version of one watched file, and only after a person approves that exact action.
 
@@ -29,13 +30,14 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MAX_FILES = 2000
 MAX_COPY = 5 * 1024 * 1024  # larger files are watched, but no copy is kept, so they cannot be restored
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv"}
@@ -214,6 +216,119 @@ class SignIns:
             items += [{**i, "id": digest(f"{i['id']}|{self.offset}")[:40]} for i in parse_syslog([raw.decode(errors="replace").rstrip()], now)]
             self.offset += len(raw)
         return items
+
+
+# ---- accounts, open ports and startup items ----------------------------------------------------------
+
+_NO_LOGIN = ("nologin", "false", "sync", "halt", "shutdown")
+_STARTUP_DIRS = {
+    "Linux": ["/etc/systemd/system", "/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly", "/etc/crontab", "/etc/rc.local",
+              "/var/spool/cron", "~/.config/systemd/user", "~/.config/autostart"],
+    "Darwin": ["/Library/LaunchDaemons", "/Library/LaunchAgents", "~/Library/LaunchAgents"],
+    "Windows": ["~/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup", "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Startup"]}
+
+
+def parse_proc_tcp(text: str) -> set[int]:
+    """Listening ports other computers can reach, from the format of /proc/net/tcp and tcp6."""
+    ports = set()
+    for line in text.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) > 3 and parts[3] == "0A":
+            address, _, port = parts[1].partition(":")
+            local = address.endswith("7F") if len(address) == 8 else address in ("0" * 24 + "01000000",) or (address.startswith("0" * 16 + "FFFF0000") and address.endswith("7F"))
+            if not local:
+                ports.add(int(port, 16))
+    return ports
+
+
+def parse_netstat(text: str) -> set[int]:
+    """Windows translates the word LISTENING, so this looks at the empty remote address instead."""
+    ports = set()
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[0].upper() == "TCP" and parts[2] in ("0.0.0.0:0", "[::]:0"):  # noqa: S104 - text to compare, nothing is opened
+            address, _, port = parts[1].rpartition(":")
+            if port.isdigit() and address not in ("[::1]",) and not address.startswith("127."):
+                ports.add(int(port))
+    return ports
+
+
+def parse_lsof(text: str) -> set[int]:
+    ports = set()
+    for line in text.splitlines():
+        address, _, port = line[1:].rpartition(":")
+        if line.startswith("n") and port.isdigit() and not address.startswith("127.") and address != "[::1]":
+            ports.add(int(port))
+    return ports
+
+
+class Inventory:
+    """Every reader here only reads. A part that cannot be read is sent as unknown, never as empty."""
+
+    def __init__(self, system: str = ""):
+        self.system = system or platform.system()
+
+    def read(self) -> dict:
+        out: dict = {}
+        for name in ("accounts", "ports", "startup"):
+            try:
+                out[name] = getattr(self, name)()
+            except (OSError, subprocess.SubprocessError, ValueError, ImportError):
+                out[name] = None
+        return out
+
+    def accounts(self) -> list[str]:
+        if self.system == "Windows":
+            text = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                         "[Console]::OutputEncoding=[Text.Encoding]::UTF8;Get-LocalUser|Where-Object Enabled|ForEach-Object Name"])
+            return sorted({x.strip() for x in text.splitlines() if x.strip()})[:500]
+        import pwd
+        return sorted({u.pw_name for u in pwd.getpwall() if not u.pw_shell.endswith(_NO_LOGIN) and not u.pw_name.startswith("_")})[:500]
+
+    def ports(self) -> list[int]:
+        highest = 49152  # above this, programs get a random port for a short time
+        if self.system == "Windows":
+            found = parse_netstat(_run(["netstat", "-an"]))
+        elif self.system == "Darwin":
+            found = parse_lsof(_run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fn"]))
+        else:
+            found = set()
+            for name in ("/proc/net/tcp", "/proc/net/tcp6"):
+                if os.path.exists(name):
+                    found |= parse_proc_tcp(Path(name).read_text())
+            with contextlib.suppress(OSError, ValueError):
+                highest = int(Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split()[0])
+        return sorted(p for p in found if p < highest)[:500]
+
+    def startup(self) -> list[dict]:
+        found: dict[str, str] = {}
+        for place in _STARTUP_DIRS.get(self.system, []):
+            root = Path(place).expanduser()
+            paths = [root] if root.is_file() else []
+            if root.is_dir():
+                for folder, _, names in os.walk(root, followlinks=False):
+                    paths += [Path(folder) / n for n in names]
+            for path in paths:
+                with contextlib.suppress(OSError):  # some places are for administrators only
+                    if path.name in ("desktop.ini", ".placeholder"):
+                        continue
+                    # A link is what switches a service on, so its target is what matters.
+                    found[str(path)] = digest(os.readlink(path)) if path.is_symlink() else hash_file(path)
+        if self.system == "Windows":
+            found.update(self._registry())
+        return [{"name": n[:300], "sha256": h} for n, h in sorted(found.items())][:1000]
+
+    @staticmethod
+    def _registry() -> dict[str, str]:
+        import winreg  # type: ignore[import-not-found]
+        found = {}
+        for hive, short in ((winreg.HKEY_LOCAL_MACHINE, "HKLM"), (winreg.HKEY_CURRENT_USER, "HKCU")):  # type: ignore[attr-defined]
+            for key in ("Run", "RunOnce"):
+                with contextlib.suppress(OSError), winreg.OpenKey(hive, rf"Software\Microsoft\Windows\CurrentVersion\{key}") as handle:  # type: ignore[attr-defined]
+                    for n in range(winreg.QueryInfoKey(handle)[1]):  # type: ignore[attr-defined]
+                        name, value, _ = winreg.EnumValue(handle, n)  # type: ignore[attr-defined]
+                        found[f"{short} {key}: {name}"] = digest(str(value))
+        return found
 
 
 # ---- watched files ---------------------------------------------------------------------------------
@@ -458,6 +573,23 @@ def check_folder(text: str) -> Path:
     return folder
 
 
+def autostart_text(system: str, allow_restore: bool) -> str:
+    """Instructions only. The sensor never installs itself."""
+    script, python, extra = Path(__file__).resolve(), sys.executable, "--allow-restore" if allow_restore else ""
+    if system == "Windows":
+        return ("Open PowerShell with 'Run as administrator' and run this one line:\n\n"
+                f"  Register-ScheduledTask -TaskName 'AegisAI sensor' -RunLevel Highest -Trigger (New-ScheduledTaskTrigger -AtLogOn) "
+                f"-Action (New-ScheduledTaskAction -Execute '{python}' -Argument '\"{script}\" {extra}')\n\n"
+                "To undo it:  Unregister-ScheduledTask -TaskName 'AegisAI sensor'")
+    if system == "Darwin":
+        return ("Save this as ~/Library/LaunchAgents/local.aegisai.sensor.plist, then run\n  launchctl load ~/Library/LaunchAgents/local.aegisai.sensor.plist\n\n"
+                '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>local.aegisai.sensor</string>'
+                f"<key>ProgramArguments</key><array><string>{python}</string><string>{script}</string>{f'<string>{extra}</string>' if extra else ''}</array>"
+                "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/></dict></plist>")
+    return ("Save this as ~/.config/systemd/user/aegis-sensor.service, then run\n  systemctl --user enable --now aegis-sensor\n\n"
+            f"[Unit]\nDescription=AegisAI sensor\n\n[Service]\nExecStart={python} {script} {extra}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Reports real sign-ins and file changes from this computer to AegisAI.")
     ap.add_argument("--server", default=None, help="address of AegisAI (default http://localhost:8080)")
@@ -468,8 +600,13 @@ def main() -> None:
     ap.add_argument("--history-hours", type=int, default=24, help="how far back to read sign-ins at first start (default 24)")
     ap.add_argument("--interval", type=float, default=5, help="seconds between checks (default 5)")
     ap.add_argument("--state", default=str(Path.home() / ".aegis-sensor"), help="where the key and file copies are kept")
+    ap.add_argument("--no-inventory", action="store_true", help="do not report accounts, open ports and startup items")
+    ap.add_argument("--show-autostart", action="store_true", help="print how to start the sensor with this computer, and stop")
     ap.add_argument("--once", action="store_true", help="report once and stop")
     args = ap.parse_args()
+    if args.show_autostart:
+        print(autostart_text(platform.system(), args.allow_restore))
+        return
 
     home = Path(args.state).expanduser().resolve()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -532,6 +669,7 @@ def main() -> None:
     if not args.once:
         threading.Thread(target=listen, daemon=True).start()
     first, offline = True, False
+    inventory, listed = None if args.no_inventory else Inventory(), -1000.0
     pending: list[dict] = []
     try:
         while not stop.is_set():
@@ -543,6 +681,14 @@ def main() -> None:
                 while pending:
                     server.call("POST", "/signins", {"items": pending[:200]})
                     pending = pending[200:]
+                if inventory and time.monotonic() - listed > 60:
+                    try:
+                        server.call("POST", "/inventory", inventory.read())
+                        listed = time.monotonic()
+                    except OSError as err:
+                        if "Not Found" not in str(err):
+                            raise
+                        inventory = None  # an older AegisAI that does not know about this yet
                 changed = watcher.changes()
                 parts = list(batches(changed)) or ([[]] if first else [])
                 for n, part in enumerate(parts):

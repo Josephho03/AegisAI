@@ -5,12 +5,13 @@ from typing import Annotated
 from fastapi import Depends, Query
 from sqlalchemy.orm import Session
 
-from ..auth.service import Principal, need
+from ..auth.service import Principal, current, need
 from ..db import get_db
 from ..models import Incident
 from ..util import DomainError
 
 Db = Annotated[Session, Depends(get_db)]
+SignedIn = Annotated[Principal, Depends(current)]  # also before a first password change
 Reader = Annotated[Principal, Depends(need("read"))]
 Investigator = Annotated[Principal, Depends(need("investigate"))]
 Ingestor = Annotated[Principal, Depends(need("ingest"))]

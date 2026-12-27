@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..alerts import service as alerts
 from ..audit.service import Actor
 from ..config import get_settings
 from ..connectors import github
@@ -54,6 +55,8 @@ def handle(db: Session, job: Job) -> None:
             except DomainError as err:
                 log.warning("GitHub check: %s", err.message)  # shown on the asset; the next round tries again
             db.commit()
+    elif job.kind == "alert":
+        alerts.send(db, job.workspace_id, db.get(Incident, p["incident_id"]) if p.get("incident_id") else None)
     elif job.kind == "evaluation":
         from ..evaluation.service import run_evaluation
         run_evaluation(db, p["evaluation_id"])
@@ -73,7 +76,7 @@ def run_once() -> bool:
             handle(db, job)
         except DomainError as err:
             db.rollback()
-            error, retry = err.message, err.code in RETRYABLE
+            error, retry = err.message, err.code in (*RETRYABLE, "alert_failed")
         except Exception as err:
             db.rollback()
             log.exception("job %s (%s) failed", job.id, job.kind)

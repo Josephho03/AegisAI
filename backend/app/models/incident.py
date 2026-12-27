@@ -39,6 +39,7 @@ class Incident(Base):
     status_reason: Mapped[str] = mapped_column(Text, default="")
     notes: Mapped[Json] = mapped_column(default=list)
     is_benchmark: Mapped[bool] = mapped_column(Boolean, default=False)
+    assignee_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
 
 
 class IncidentTransition(Base):

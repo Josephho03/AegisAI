@@ -4,21 +4,24 @@ from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..audit.service import record
+from ..auth.service import ROLE_PERMISSIONS
 from ..hosts.channel import channel_for
 from ..jobs.queue import enqueue
 from ..lab_client import LabClient
 from ..models import (
     Execution,
     Incident,
+    Membership,
     Policy,
     PolicyDecision,
     ResponseAction,
     ResponsePlan,
     Runbook,
     RunbookVersion,
+    User,
 )
 from ..plans.catalog import CATALOG, actions_for, describe
 from ..plans.service import any_preview, current_approval, decide, load_action
@@ -185,11 +188,19 @@ class PolicyChange(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
 
 
+def _approver_count(db: Any, workspace_id: str) -> int:
+    able = [r for r, p in ROLE_PERMISSIONS.items() if "respond" in p]
+    return db.scalar(select(func.count()).select_from(Membership).join(User, User.id == Membership.user_id)
+                     .where(Membership.workspace_id == workspace_id, Membership.role.in_(able), User.enabled.is_(True))) or 0
+
+
 @router.post("/policies", status_code=201)
 def change_policy(body: PolicyChange, who: Admin, db: Db) -> dict[str, Any]:
-    unknown = set(body.settings.enabled_actions) - set(actions_for(who.is_lab))
+    unknown = {*body.settings.enabled_actions, *body.settings.two_person_actions} - set(actions_for(who.is_lab))
     if unknown:
         raise DomainError(422, "unknown_action", f"Not in the catalog: {', '.join(sorted(unknown))}")
+    if body.settings.two_person_actions and _approver_count(db, who.workspace_id) < 2:
+        raise DomainError(409, "one_approver", "Only one person can approve here, so a two-person rule would block every repair. Add a second responder first.")
     old = active_policy(db, who.workspace_id)
     old.active = False
     db.flush()

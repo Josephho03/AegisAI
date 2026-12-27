@@ -66,9 +66,36 @@ def measure(data: bytes) -> dict[str, Any]:
             "top": rows[:10], "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def _mask(source: str) -> str:
+    """The addresses are old and may belong to someone else today, so the last part is not shown."""
+    parts = source.split(".")
+    return ".".join([*parts[:3], "x"]) if len(parts) == 4 and all(p.isdigit() for p in parts) else source[:24]
+
+
+def timeline(data: bytes) -> dict[str, Any]:
+    """Every sign-in in order, and the moment the live rule would have raised its alarm for that address."""
+    sensor = load_sensor()
+    items = sorted(sensor.parse_syslog(data.decode(errors="replace").splitlines(), utcnow()), key=lambda i: datetime.fromisoformat(i["at"]))
+    seen: dict[str, list[Any]] = defaultdict(list)
+    flagged: set[str] = set()
+    start, rows = datetime.fromisoformat(items[0]["at"]) if items else utcnow(), []
+    for i in items:
+        ip, at = i["source_ip"], datetime.fromisoformat(i["at"])
+        seen[ip].append(SimpleNamespace(timestamp=at, outcome=i["outcome"], account=i["user"]))
+        alarm = ""
+        if ip not in flagged:
+            attack, wins = scan(seen[ip])
+            alarm = "possible break-in" if wins else "password guessing" if attack else ""
+            if alarm:
+                flagged.add(ip)
+        rows.append({"t": int((at - start).total_seconds()), "source": _mask(ip), "user": i["user"][:40], "ok": i["outcome"] == "success", "alarm": alarm})
+    return {"events": rows, "seconds": rows[-1]["t"] if rows else 0}
+
+
 def run() -> dict[str, Any]:
+    raw = {name: fetch(url) for name, url in LOGS.items()}
     return {
-        "logs": {name: measure(fetch(url)) for name, url in LOGS.items()}, "rule_failures": ATTACK_FAILURES,
+        "logs": {name: measure(data) for name, data in raw.items()}, "timelines": {name: timeline(data) for name, data in raw.items()}, "rule_failures": ATTACK_FAILURES,
         "source": "loghub by Zhu, He, He, Liu and Lyu, ISSRE 2023, https://github.com/logpai/loghub",
         "method": "The same parser the sensor uses and the same rules My systems uses, on two 2,000-line samples of real server logs.",
         "limitations": "These logs have no labels saying which addresses were attackers, so this is not an accuracy figure. A slow attack that stays under the limit is not flagged."}

@@ -82,6 +82,19 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
         hypotheses = [Hypothesis(text="Someone or something changed the file without a review.", confidence="medium", evidence_ids=[e.id for e in changed.values()][:5],
                                  ambiguity="Your own edit or a software update looks exactly the same. If it was you, accept the new version.")]
         missing = ["Which program or person wrote the file: the sensor sees the result, not the author"]
+    elif kind == "host_inventory_change":
+        new = {e.fields["resource"]: e for e in pick(event_type="inventory", outcome="mismatch")}
+        for e in list(new.values())[:8]:
+            facts.append(CitedFact(text=f"{e.fields['label'].capitalize()} {'changed' if e.action == 'startup_changed' else 'is new'} since a person approved this computer.", evidence_ids=[e.id]))
+        hypotheses = [Hypothesis(text="A program was installed or updated, or a setting was changed on purpose.", confidence="medium", evidence_ids=[e.id for e in new.values()][:5],
+                                 ambiguity="Most new items are harmless. The question is whether you know this one."),
+                      Hypothesis(text="An intruder left a way to come back.", confidence="low", evidence_ids=[e.id for e in new.values()][:5],
+                                 ambiguity="More likely if the item appeared soon after a suspicious sign-in.")]
+        missing = ["Which program or person made the change", "What the item does when it runs: the sensor sends its name and fingerprint, not its contents"]
+    elif kind == "rule_match":
+        hypotheses = [Hypothesis(text="This is what the rule or watchlist entry was written to find.", confidence="medium", evidence_ids=[d.id for d in detections][:3],
+                                 ambiguity="A rule counts events. It cannot tell why they happened.")]
+        missing = ["The reason for these events: open them in Hunt and look at what happened just before and after"]
     elif kind == "repo_exposure":
         for c in (c for e in events for c in e.fields.get("changes", [])):
             facts.append(CitedFact(text=f"{c['field']} is now {c['observed']!r}; the approved value is {c['approved']!r}.", evidence_ids=[e.id for e in events][:1]))

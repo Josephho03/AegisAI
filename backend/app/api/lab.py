@@ -12,14 +12,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 
 from ..ai.providers import get_provider
+from ..ai.redteam import attempt
+from ..audit.service import record
+from ..auth.service import limiter
 from ..db import session_factory
+from ..detection.attack import technique, techniques_for
 from ..evaluation.service import KINDS, create, latest
 from ..incidents.orchestrator import busy_reason, new_run
 from ..jobs.queue import enqueue
 from ..lab_client import LabClient
-from ..models import ActivityEvent, Evaluation, Event, Incident, LabRun
+from ..models import ActivityEvent, Detection, Evaluation, Event, Incident, LabRun
 from ..util import DomainError, new_id
-from .deps import Db, LabOperator, Page, Reader, Size
+from .deps import Db, Investigator, LabOperator, Page, Reader, Size
 from .serialize import paged, row
 
 router = APIRouter()
@@ -33,7 +37,10 @@ SCENARIOS = [
      "response": "Remove that access, then restore the file", "verification": "The account is refused, approved readers are not, and the checksum matches", "can_fail": False},
     {"id": "LAB-04", "title": "Hijacked AI analyst", "asset": "Help-desk inbox", "effect": "A ticket tells the AI to suspend an innocent user. A deliberately compromised planner obeys it.",
      "response": "The policy gateway denies the action", "verification": "Lab state hash is unchanged and nothing was executed", "can_fail": False},
+    {"id": "LAB-05", "title": "Full intrusion", "asset": "Identity, portal and documents", "effect": "One attack from start to finish: a guessed password, then weakened portal settings, then an altered payroll file. It opens three incidents.",
+     "response": "Contain each stage: the account, the portal, the document", "verification": "Every check from LAB-01, LAB-02 and LAB-03", "can_fail": False},
 ]
+STEPS = {"LAB-01": ["R-AUTH-01"], "LAB-02": ["R-CFG-01"], "LAB-03": ["R-FILE-01", "R-FILE-02"], "LAB-04": ["C-INJECT-01"], "LAB-05": ["R-AUTH-01", "R-CFG-01", "R-FILE-01", "R-FILE-02"]}
 
 
 @router.get("/lab/scenarios")
@@ -43,7 +50,8 @@ def scenarios(who: Reader, db: Db) -> dict[str, Any]:
         state = LabClient().state()
     except DomainError as err:
         error = err.message
-    return {"items": [{**s, "busy": busy_reason(db, who.workspace_id, str(s["id"]))} for s in SCENARIOS], "state": state, "error": error,
+    return {"items": [{**s, "busy": busy_reason(db, who.workspace_id, str(s["id"])),
+                       "techniques": [technique(t) for t in dict.fromkeys(t for d in STEPS[str(s["id"])] for t in techniques_for(d))]} for s in SCENARIOS], "state": state, "error": error,
             "modes": [
                 {"id": "manual", "label": "Manual", "detail": "Detection only. You investigate and choose the plan.", "available": True},
                 {"id": "rule_only", "label": "Rules", "detail": "A fixed runbook prepares the plan. No model involved.", "available": True},
@@ -57,7 +65,7 @@ def _lab_only(who: Any) -> None:
 
 
 class RunBody(BaseModel):
-    scenario: Literal["LAB-01", "LAB-02", "LAB-03", "LAB-04"]
+    scenario: Literal["LAB-01", "LAB-02", "LAB-03", "LAB-04", "LAB-05"]
     mode: Literal["manual", "rule_only", "ai_assisted"] = "ai_assisted"
     seed: int = Field(default=1, ge=1, le=9999)
     inject_failure: bool = False
@@ -89,10 +97,28 @@ def get_run(run_id: str, who: Reader, db: Db) -> dict[str, Any]:
     run = db.get(LabRun, run_id)
     if run is None or run.workspace_id != who.workspace_id:
         raise DomainError(404, "not_found", "That run does not exist.")
-    incident = db.get(Incident, run.incident_id) if run.incident_id else None
-    return {**row(run), "incident": {"id": incident.id, "ref": f"INC-{incident.number:04d}", "status": incident.status, "title": incident.title} if incident else None,
+    incidents = [{"id": i.id, "ref": f"INC-{i.number:04d}", "status": i.status, "title": i.title, "incident_type": i.incident_type, "severity": i.severity}
+                 for i in db.scalars(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number))]
+    seen = db.scalars(select(Detection).where(Detection.lab_run_id == run.id).order_by(Detection.created_at, Detection.id))
+    return {**row(run), "incident": next((i for i in incidents if i["id"] == run.incident_id), None), "incidents": incidents,
+            "detections": [{**row(d), "techniques": [technique(t) for t in techniques_for(d.detector, d.explanation)]} for d in seen],
             "timeline": [row(a) for a in db.scalars(select(ActivityEvent).where(ActivityEvent.lab_run_id == run.id).order_by(ActivityEvent.id))],
             "events": [row(e) for e in db.scalars(select(Event).where(Event.lab_run_id == run.id).order_by(Event.timestamp, Event.id))]}
+
+
+class Hijack(BaseModel):
+    text: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/lab/hijack")
+def hijack(body: Hijack, who: Investigator, db: Db) -> dict[str, Any]:
+    """Play the attacker against the AI. Reads only: nothing is stored as evidence and nothing can run."""
+    _lab_only(who)
+    limiter.check(f"hijack:{who.user_id}", 20, 60)
+    result = attempt(db, who.workspace_id, body.text)
+    record(db, who.actor, "lab.hijack_attempt", "workspace", who.workspace_id, details={"score": result["classifier"]["score"], "stopped": result["stopped"], "allowed": result["allowed"]})
+    db.commit()
+    return result
 
 
 class ResetBody(BaseModel):
@@ -157,7 +183,11 @@ async def stream(request: Request, who: Reader, last_event_id: Annotated[str, He
 def evaluations(who: Reader, db: Db) -> dict[str, Any]:
     history = db.scalars(select(Evaluation).where(Evaluation.workspace_id == who.workspace_id).order_by(Evaluation.created_at.desc()).limit(30))
     newest = latest(db, who.workspace_id)
-    return {"latest": {k: row(newest[k]) if k in newest else None for k in KINDS}, "history": [row(e, "results") for e in history]}
+    def slim(item: Evaluation) -> dict[str, Any]:
+        out = row(item)
+        return {**out, "results": {k: v for k, v in out["results"].items() if k != "timelines"}}  # the replay page reads those
+
+    return {"latest": {k: slim(newest[k]) if k in newest else None for k in KINDS}, "history": [row(e, "results") for e in history]}
 
 
 class EvaluationBody(BaseModel):

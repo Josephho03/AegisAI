@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     github_token: str = ""  # read-only checks of your own repositories; never returned by the API
     github_minutes: int = 15
 
+    # Sends new incidents to a chat channel you own. Set only here, never through the website.
+    alert_webhook_url: str = ""
+    alert_min_severity: Literal["low", "medium", "high", "critical"] = "high"
+    alert_lab: bool = False
+    public_url: str = "http://localhost:8080"
+
     sensor_dir: Path = REPO / "sensor"
     knowledge_dir: Path = REPO / "knowledge"
     artifacts_dir: Path = REPO / "ml" / "artifacts"

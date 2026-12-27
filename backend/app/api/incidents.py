@@ -7,8 +7,10 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy import case, false, func, or_, select
 
-from ..audit.service import record
+from ..ai.assist import similar
+from ..audit.service import activity, record
 from ..auth.service import limiter
+from ..detection.attack import technique, techniques_for
 from ..detection.service import incident_detections, incident_events
 from ..incidents.orchestrator import begin_investigation, make_plan
 from ..incidents.state import ACTIVE, transition
@@ -24,8 +26,10 @@ from ..models import (
     IncidentEvidence,
     IncidentTransition,
     LabRun,
+    Membership,
     Relationship,
     ResponsePlan,
+    User,
     VerificationCheck,
 )
 from ..plans.catalog import CATALOG
@@ -42,7 +46,7 @@ STAGES = {"investigated": "PLAN_READY", "acted": "EXECUTING"}
 
 @router.get("/incidents")
 def list_incidents(who: Reader, db: Db, q: str = "", status: str = "", severity: str = "", asset: str = "", stage: str = "",
-                   benchmark: bool = False, sort: Literal["created", "severity", "status", "number"] = "created",
+                   owner: str = "", benchmark: bool = False, sort: Literal["created", "severity", "status", "number"] = "created",
                    order: Literal["asc", "desc"] = "desc", page: Page = 1, size: Size = 20) -> dict[str, Any]:
     names = asset_names(db, who.workspace_id)
     stmt = select(Incident).where(Incident.workspace_id == who.workspace_id, Incident.is_benchmark.is_(benchmark))
@@ -60,6 +64,8 @@ def list_incidents(who: Reader, db: Db, q: str = "", status: str = "", severity:
         stmt = stmt.where(Incident.severity.in_(severity.split(",")))
     if asset:
         stmt = stmt.where(Incident.asset_ids.contains([asset]))
+    if owner:
+        stmt = stmt.where(Incident.assignee_id == (who.user_id if owner == "me" else owner) if owner != "none" else Incident.assignee_id.is_(None))
     if stage in STAGES:
         stmt = stmt.where(Incident.id.in_(select(IncidentTransition.incident_id).where(IncidentTransition.to_status == STAGES[stage])))
     elif stage == "contained":
@@ -97,7 +103,9 @@ def get_incident(incident_id: str, who: Reader, db: Db) -> dict[str, Any]:
 @router.get("/incidents/{incident_id}/evidence")
 def evidence(incident_id: str, who: Reader, db: Db) -> dict[str, Any]:
     incident = own_incident(db, who, incident_id)
-    return {"events": [row(e) for e in incident_events(db, incident.id)], "detections": [row(d) for d in incident_detections(db, incident.id)]}
+    detections = incident_detections(db, incident.id)
+    return {"events": [row(e) for e in incident_events(db, incident.id)],
+            "detections": [{**row(d), "techniques": [technique(t) for t in techniques_for(d.detector, d.explanation)]} for d in detections]}
 
 
 @router.get("/incidents/{incident_id}/audit")
@@ -209,6 +217,33 @@ def reopen(incident_id: str, body: Reason, who: Investigator, db: Db) -> dict[st
     transition(db, incident, "REOPENED", who.actor, body.reason)
     db.commit()
     return {"status": incident.status}
+
+
+class Owner(BaseModel):
+    user_id: str | None = Field(default=None, max_length=64)
+
+
+@router.post("/incidents/{incident_id}/assign")
+def assign(incident_id: str, body: Owner, who: Investigator, db: Db) -> dict[str, Any]:
+    incident = own_incident(db, who, incident_id, lock=True)
+    name = "nobody"
+    if body.user_id:
+        found = db.scalar(select(User).join(Membership, Membership.user_id == User.id).where(
+            User.id == body.user_id, User.enabled.is_(True), Membership.workspace_id == who.workspace_id))
+        if found is None:
+            raise DomainError(404, "not_found", "That person is not in this team.")
+        name = found.name
+    if incident.assignee_id != body.user_id:
+        incident.assignee_id, incident.updated_at = body.user_id, utcnow()
+        record(db, who.actor, "incident.assigned", "incident", incident.id, details={"to": body.user_id, "name": name})
+        activity(db, who.workspace_id, "incident.assigned", f"INC-{incident.number:04d} now belongs to {name}", incident.id, incident.lab_run_id)
+    db.commit()
+    return {"assignee_id": incident.assignee_id}
+
+
+@router.get("/incidents/{incident_id}/similar")
+def look_alikes(incident_id: str, who: Reader, db: Db) -> dict[str, Any]:
+    return {"items": similar(db, own_incident(db, who, incident_id)), "method": "TF-IDF over detector, technique, system and account, compared by cosine similarity. It runs on this machine."}
 
 
 class Note(BaseModel):

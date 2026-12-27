@@ -11,6 +11,7 @@ from sqlalchemy import select
 from ..audit.service import record
 from ..config import get_settings
 from ..connectors import github
+from ..hosts import inventory
 from ..hosts import service as hosts
 from ..incidents.orchestrator import process_live
 from ..models import Asset, Baseline, HostFile, Sensor
@@ -117,6 +118,25 @@ def approve(sensor_id: str, body: ApproveBody, who: Responder, db: Db) -> dict[s
     count = hosts.approve_files(db, who.actor, sensor, list(body.files) if body.files is not None else None, body.reason, body.files)
     db.commit()
     return {"approved": count}
+
+
+@router.get("/computers/{sensor_id}/inventory")
+def get_inventory(sensor_id: str, who: Reader, db: Db) -> dict[str, Any]:
+    return inventory.view(_sensor(db, who, sensor_id))
+
+
+class Reason(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+@router.post("/computers/{sensor_id}/inventory/approve")
+def approve_inventory(sensor_id: str, body: Reason, who: Responder, db: Db) -> dict[str, Any]:
+    sensor = _sensor(db, who, sensor_id)
+    inventory.approve(db, who.actor, sensor, body.reason)
+    hosts.refresh_health(db, sensor)
+    db.commit()
+    return inventory.view(sensor)
 
 
 class RepoIn(BaseModel):

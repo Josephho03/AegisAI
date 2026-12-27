@@ -11,6 +11,8 @@ from ..incidents.state import NEXT_STEP
 from ..models import Approval, Asset, Execution, Incident, PolicyDecision, ResponsePlan, VerificationCheck
 from ..plans.catalog import CATALOG
 from ..plans.service import plan_actions
+from ..policies.gateway import active_policy, approvals_needed, approvers
+from ..util import utcnow
 
 
 def row(obj: Base, *skip: str) -> dict[str, Any]:
@@ -24,7 +26,7 @@ def row(obj: Base, *skip: str) -> dict[str, Any]:
 
 
 def _next(incident: Incident) -> str:
-    if incident.status == "INVESTIGATING" and incident.incident_type in ("login_attack", "host_account_compromise", "repo_exposure"):
+    if incident.status == "INVESTIGATING" and incident.incident_type in ("login_attack", "host_account_compromise", "repo_exposure", "host_inventory_change", "rule_match"):
         return "Follow the runbook, then check that it worked"
     return NEXT_STEP[incident.status]
 
@@ -39,7 +41,8 @@ def asset_names(db: Session, workspace_id: str) -> dict[str, str]:
 
 
 def plan_full(db: Session, plan: ResponsePlan) -> dict[str, Any]:
-    actions = []
+    incident = db.get_one(Incident, plan.incident_id)
+    policy, actions = active_policy(db, incident.workspace_id), []
     for a in plan_actions(db, plan.id):
         spec = CATALOG.get(a.action_type)
         decision = db.get(PolicyDecision, a.decision_id) if a.decision_id else None
@@ -48,7 +51,8 @@ def plan_full(db: Session, plan: ResponsePlan) -> dict[str, Any]:
         checks = list(db.scalars(select(VerificationCheck).where(VerificationCheck.execution_id == execution.id)
                             .order_by(VerificationCheck.created_at, VerificationCheck.name))) if execution else []
         actions.append({**row(a), "title": spec.title if spec else a.action_type, "decision": row(decision) if decision else None,
-                        "approval": row(approval) if approval else None, "execution": row(execution) if execution else None,
+                        "approval": row(approval) if approval else None, "approved_by": approvers(db, a, utcnow()), "approvals_needed": approvals_needed(policy, a.action_type),
+                        "execution": row(execution) if execution else None,
                         "checks": [row(c) for c in checks]})
     return {**row(plan), "actions": actions}
 

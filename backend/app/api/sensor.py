@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from ..auth.service import limiter
 from ..db import session_factory
+from ..hosts import inventory
 from ..hosts import service as hosts
 from ..incidents.orchestrator import process_live
 from ..models import Sensor, SensorTask
@@ -88,6 +89,16 @@ def files(body: Files, sensor: Caller, db: Db) -> dict[str, Any]:
     process_live(db, sensor.workspace_id, hosts.file_events(db, sensor, body.items, body.first, body.last, body.truncated))
     db.commit()
     return {"approved": hosts.approved_hashes(db, sensor)}
+
+
+@router.post("/inventory")
+def report_inventory(body: inventory.Inventory, sensor: Caller, db: Db) -> dict[str, bool]:
+    events = inventory.report(db, sensor, body)
+    if events:
+        process_live(db, sensor.workspace_id, events)
+    hosts.refresh_health(db, sensor)
+    db.commit()
+    return {"ok": True}
 
 
 def _claim(authorization: str) -> list[dict[str, Any]]:

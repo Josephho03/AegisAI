@@ -48,6 +48,7 @@ class PolicySettings(BaseModel):
     protected_targets: list[str] = Field(max_length=50)
     demo_auto_approve: bool
     max_actions_per_plan: int = Field(ge=1, le=20)
+    two_person_actions: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ActionProposal(BaseModel):
@@ -115,11 +116,24 @@ def evaluate(db: Session, workspace_id: str, policy: Policy, proposal: ActionPro
         if not step("computer_ready", not code, reason or "Its owner allows restores and it holds the approved copy"):
             return deny(code, reason)
     # Auto-approval exists for lab demos. A real computer always waits for a person.
-    auto = bool(policy.settings["demo_auto_approve"]) and proposal.action_type in LAB_ACTIONS
-    step("human_approval", True, "Pre-approved by demo policy" if auto else "Human approval required")
+    people = approvals_needed(policy, proposal.action_type)
+    auto = bool(policy.settings["demo_auto_approve"]) and proposal.action_type in LAB_ACTIONS and people == 1
+    step("human_approval", True, "Pre-approved by demo policy" if auto else "Human approval required" if people == 1 else "Approval by two different people required")
     if auto:
         return Decision("allow", "DEMO_AUTO", "Pre-approved reversible lab action (demo policy).", trace)
-    return Decision("review", "APPROVAL_REQUIRED", "In scope. A responder must approve this exact action.", trace)
+    who = "A responder" if people == 1 else "Two different responders"
+    return Decision("review", "APPROVAL_REQUIRED", f"In scope. {who} must approve this exact action.", trace)
+
+
+def approvals_needed(policy: Policy, action_type: str) -> int:
+    return 2 if action_type in policy.settings.get("two_person_actions", []) else 1
+
+
+def approvers(db: Session, action: ResponseAction, now: datetime) -> list[str]:
+    """Everyone whose approval of exactly this version of the action still stands."""
+    rows = db.scalars(select(Approval).where(Approval.action_id == action.id, Approval.decision == "approve",
+                                             Approval.action_hash == (action.action_hash or ""), Approval.expires_at > now).order_by(Approval.created_at))
+    return list(dict.fromkeys(a.actor for a in rows))
 
 
 def _target_exists(db: Session, workspace_id: str, kind: str, proposal: ActionProposal) -> bool:
@@ -136,7 +150,8 @@ def _target_exists(db: Session, workspace_id: str, kind: str, proposal: ActionPr
         return False
     if "baseline_id" in proposal.params:
         base = db.get(Baseline, proposal.params["baseline_id"])
-        return base is not None and base.workspace_id == workspace_id and base.fixture_id == proposal.target
+        # A document cannot be the target of a configuration restore, or the other way round.
+        return base is not None and base.workspace_id == workspace_id and base.fixture_id == proposal.target and base.details.get("kind") == kind
     if "account_id" in proposal.params:
         identity = db.get(Identity, proposal.params["account_id"])
         return identity is not None and identity.workspace_id == workspace_id
@@ -187,6 +202,8 @@ def authorize_execution(db: Session, incident: Incident, plan: ResponsePlan, act
         return Decision("deny", "NOT_APPROVED", "There is no valid approval for this action.")
     if approval.action_hash != action_hash(plan, action) or action.action_hash != approval.action_hash:
         return Decision("deny", "APPROVAL_MISMATCH", "The action changed after it was approved.")
+    if len(approvers(db, action, now)) < approvals_needed(policy, action.action_type):
+        return Decision("deny", "SECOND_PERSON_MISSING", "Policy asks for approval by two different people.")
     if live_state_hash != action.state_hash:
         return Decision("deny", "STALE_STATE", "The target changed after the preview. Review it again.")
     proposal = ActionProposal(action_type=action.action_type, target=action.target, params=action.params)

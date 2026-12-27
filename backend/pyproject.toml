@@ -1,12 +1,24 @@
 [project]
 name = "aegis-backend"
-version = "2.0.0"
+version = "3.0.0"
 description = "AegisAI API, worker and defensive control plane"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi", "uvicorn", "pydantic>=2", "pydantic-settings", "sqlalchemy>=2", "alembic",
-  "psycopg[binary]", "argon2-cffi", "httpx", "numpy", "pandas", "scikit-learn", "joblib",
+  "fastapi",
+  "uvicorn",
+  "pydantic>=2",
+  "pydantic-settings",
+  "sqlalchemy>=2",
+  "alembic",
+  "psycopg[binary]",
+  "argon2-cffi",
+  "httpx",
+  "numpy",
+  "pandas",
+  "scikit-learn",
+  "joblib",
   "anthropic",
+  "segno>=1.6.6",
 ]
 
 [dependency-groups]

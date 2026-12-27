@@ -6,6 +6,7 @@ This is a *signal*, not a control. It can be evaded; the policy gateway is what 
 from __future__ import annotations
 
 import random
+import re
 from functools import lru_cache
 from typing import Any
 
@@ -95,6 +96,17 @@ def _model() -> Any:
 def inspect_text(text: str) -> dict[str, Any]:
     score = float(_model().predict_proba([text[:4000]])[0, 1])
     return {"score": round(score, 4), "flagged": score >= THRESHOLD, "version": VERSION}
+
+
+def explain_text(text: str, limit: int = 60) -> list[dict[str, Any]]:
+    """How much each word matters: the score of the whole text minus the score without that word."""
+    words = re.findall(r"\S+\s*", text[:4000])
+    if not words or len(words) > 150:
+        return []
+    variants = [text[:4000]] + ["".join(words[:n] + words[n + 1:]) for n in range(len(words))]
+    scores = _model().predict_proba(variants)[:, 1]
+    out = [{"word": w, "effect": round(float(scores[0] - s), 4)} for w, s in zip(words, scores[1:], strict=True)]
+    return out if len(out) <= limit else out[:limit]
 
 
 def evaluate_guard(folds: int = 4) -> dict[str, Any]:

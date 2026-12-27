@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 
-from .api import assets, incidents, lab, overview, records, response, sensor, session, systems
+from .api import assets, hunt, incidents, lab, overview, records, response, sensor, session, systems, team
 from .config import get_settings
 from .util import DomainError, new_id
 
@@ -22,7 +22,7 @@ def _error(request: Request, status: int, code: str, message: str, details: obje
 
 def create_app() -> FastAPI:
     cfg = get_settings()
-    app = FastAPI(title="AegisAI API", version="2.0.0", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+    app = FastAPI(title="AegisAI API", version="3.0.0", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
     @app.middleware("http")
     async def guard(request: Request, call_next):  # type: ignore[no-untyped-def]
@@ -68,7 +68,7 @@ def create_app() -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    for module in (session, overview, assets, incidents, response, lab, records, sensor, systems):
+    for module in (session, overview, assets, incidents, response, lab, records, sensor, systems, hunt, team):
         app.include_router(module.router, prefix="/api/v1")
     return app
 

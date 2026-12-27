@@ -11,12 +11,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..ai.injection import THRESHOLD, inspect_text
+from ..alerts import service as alerts
 from ..audit.service import activity, record, system_actor
 from ..hosts.channel import is_lab
+from ..hunting import service as hunting
 from ..incidents.state import ACTIVE
 from ..models import Asset, Baseline, Detection, Event, Identity, Incident, IncidentEvidence, Relationship
 from ..policies.gateway import scope_entry
-from ..util import new_id, utcnow
+from ..util import digest, new_id, utcnow
 from . import anomaly, host
 from .features import LABELS, WINDOW, auth_rule, denied_rule, window_features
 
@@ -31,8 +33,12 @@ def _detection(db: Session, **kw: Any) -> Detection:
 
 
 def detect(db: Session, workspace_id: str, events: list[Event]) -> list[Detection]:
-    if not is_lab(db, workspace_id):
-        return host.detect(db, workspace_id, events)
+    lab = is_lab(db, workspace_id)
+    built_in = _lab_rules(db, workspace_id, events) if lab else host.detect(db, workspace_id, events)
+    return built_in + hunting.detect(db, workspace_id, events, lab)
+
+
+def _lab_rules(db: Session, workspace_id: str, events: list[Event]) -> list[Detection]:
     found: list[Detection] = []
     base: dict[str, Any] = {"workspace_id": workspace_id}
 
@@ -139,13 +145,15 @@ def correlate(db: Session, workspace_id: str, detections: list[Detection], mode:
     lab = is_lab(db, workspace_id)
     for det in (d for d in detections if d.incident_type):
         subject = det.identity_id if det.incident_type in ("account_compromise", "host_account_compromise") else det.asset_id
+        if det.incident_type == "rule_match":  # each rule and each thing it counts is its own case
+            subject = f"{det.detector}:{digest(det.explanation['subject'])[:24]}"
         key = f"{det.incident_type}:{subject}:{det.lab_run_id or 'live'}"
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": key})
         incident = db.scalar(select(Incident).where(
             Incident.workspace_id == workspace_id, Incident.correlation_key == key,
             Incident.status.in_(ACTIVE), Incident.created_at > utcnow() - timedelta(hours=1) if lab else true())
             .order_by(Incident.number.desc()).limit(1))
-        if incident is None and det.incident_type == "login_attack" and _snoozed(db, workspace_id, key):
+        if incident is None and det.incident_type in ("login_attack", "rule_match") and _snoozed(db, workspace_id, key):
             continue
         if incident is None:
             incident = _open_incident(db, workspace_id, det, key, mode)
@@ -159,12 +167,13 @@ def correlate(db: Session, workspace_id: str, detections: list[Detection], mode:
                 _attach(db, incident, det)
     for incident in touched.values():
         _refresh(db, incident)
+        alerts.consider(db, incident, lab)
     db.flush()
     return list(touched.values())
 
 
 def _snoozed(db: Session, workspace_id: str, key: str) -> bool:
-    """Password guessing can go on for weeks. After someone dismisses it, stay quiet about it for a day."""
+    """Some things go on for weeks. After someone dismisses one, stay quiet about it for a day."""
     return db.scalar(select(Incident.id).where(
         Incident.workspace_id == workspace_id, Incident.correlation_key == key, Incident.status == "DISMISSED",
         Incident.updated_at > utcnow() - timedelta(days=1)).limit(1)) is not None
@@ -184,7 +193,7 @@ def _open_incident(db: Session, workspace_id: str, det: Detection, key: str, mod
     incident = Incident(
         id=new_id("inc"), number=number, workspace_id=workspace_id,
         title=TITLES[det.incident_type or ""].format(
-            who=who.name if who else "an account", asset=asset.name if asset else "a system")[:200],
+            who=who.name if who else "an account", asset=asset.name if asset else "a system", rule=det.title)[:200],
         incident_type=det.incident_type or "", severity="medium", mode=mode,
         source_type=first.source_type if first else "synthetic", correlation_key=key, asset_ids=[],
         identity_ids=[], task_scope=[], lab_run_id=det.lab_run_id,
@@ -225,8 +234,10 @@ def _refresh(db: Session, incident: Incident) -> None:
     """Recompute everything derived from evidence: subjects, severity, scope and graph."""
     if incident.lab_run_id:  # context from the same run on the same subject belongs in the timeline
         kinds = {"file_tamper": ["acl_change", "file_access", "integrity"], "config_drift": ["integrity"]}
+        # One run can hold several incidents, so only what happened on this incident's own system counts.
+        own = {d.asset_id for d in incident_detections(db, incident.id) if d.incident_type == incident.incident_type}
         extra = db.scalars(select(Event).where(
-            Event.lab_run_id == incident.lab_run_id, Event.workspace_id == incident.workspace_id,
+            Event.lab_run_id == incident.lab_run_id, Event.workspace_id == incident.workspace_id, Event.asset_id.in_(own),
             Event.event_type.in_(kinds.get(incident.incident_type, []))))
         for event in extra:
             if event.fields.get("resource") in ("doc-payroll", "cfg-portal"):

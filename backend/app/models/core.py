@@ -2,7 +2,17 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
@@ -24,6 +34,12 @@ class User(Base):
     password_hash: Mapped[Str]
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     guide_seen_at: Mapped[TsNull]
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    totp_secret: Mapped[str | None] = mapped_column(String(64))  # set but unused until totp_enabled_at is set
+    totp_enabled_at: Mapped[TsNull]
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)  # a code works once
+    recovery_hashes: Mapped[Json] = mapped_column(default=list)
+    last_login_at: Mapped[TsNull]
 
 
 class Membership(Base):
@@ -44,6 +60,7 @@ class AuthSession(Base):
     expires_at: Mapped[Ts]
     last_used_at: Mapped[Ts]
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
+    client: Mapped[str] = mapped_column(String(200), default="")
 
 
 class Asset(Base):

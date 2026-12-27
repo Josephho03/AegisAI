@@ -558,3 +558,93 @@ def test_incident_evidence_stays_bounded_in_a_long_attack(pc, db):
         pc.signins(*[(500 - r * 100 - i * 0.4, "root", "failure", False) for i in range(200)])
     n = db.scalars(select(Incident)).one()
     assert len(pc.api.get(f"/incidents/{n.id}/evidence").json()["events"]) < 250
+
+
+# ---- accounts, ports and startup items -------------------------------------------------------------
+
+def report_inventory(pc, **kw):
+    body = {"accounts": ["me"], "ports": [22], "startup": [{"name": "/etc/cron.d/backup", "sha256": "a" * 64}], **kw}
+    pc.call("POST", "/inventory", body)
+
+
+def approve_inventory(pc):
+    r = pc.api.post(f"/computers/{pc.id}/inventory/approve", {"reason": "This is how it should be"})
+    assert r.status_code == 200, r.text
+
+
+def test_new_account_port_and_startup_item_open_one_incident(pc):
+    report_inventory(pc)
+    report_inventory(pc, accounts=["me", "before-approval"])
+    assert pc.incidents() == []
+    report_inventory(pc)
+    approve_inventory(pc)
+    new = {"accounts": ["me", "intruder"], "ports": [22, 4444], "startup": [{"name": "/etc/cron.d/backup", "sha256": "b" * 64}]}
+    report_inventory(pc, **new)
+    report_inventory(pc, **new)  # still there a minute later: nothing is added
+    inc = pc.incident()
+    assert inc["incident_type"] == "host_inventory_change" and inc["severity"] == "high" and inc["evidence_count"] == 3
+    drain()
+    assert {"R-HOST-20", "R-HOST-21", "R-HOST-22"} == {d["detector"] for d in pc.api.get(f"/incidents/{inc['id']}/evidence").json()["detections"]}
+    assert pc.api.get("/systems").json()["computers"][0]["inventory"]["new"] == 3
+
+
+def test_a_part_that_cannot_be_read_is_not_seen_as_empty(pc):
+    report_inventory(pc, ports=None)
+    approve_inventory(pc)
+    report_inventory(pc, accounts=None, ports=[22, 80])
+    report_inventory(pc, ports=[22, 80])
+    assert pc.incidents() == []
+    report_inventory(pc, ports=[22, 80, 4444])
+    assert "port 4444" in pc.incident()["impact"]
+
+
+def test_an_inventory_incident_closes_only_when_the_item_is_gone(pc):
+    report_inventory(pc)
+    approve_inventory(pc)
+    report_inventory(pc, accounts=["me", "intruder"])
+    drain()
+    inc = pc.incident()
+    pc.api.post(f"/incidents/{inc['id']}/confirm", {"reason": "Disabled it"})
+    drain()
+    assert pc.incident()["status"] == "FAILED"
+    report_inventory(pc)
+    pc.api.post(f"/incidents/{inc['id']}/reopen", {"reason": "Now it is really gone"})
+    pc.api.post(f"/incidents/{inc['id']}/investigate")
+    drain()
+    pc.api.post(f"/incidents/{inc['id']}/confirm", {"reason": "Disabled it"})
+    drain()
+    assert pc.incident()["status"] == "RESOLVED"
+
+
+def test_accepting_covers_only_what_the_incident_showed(pc):
+    report_inventory(pc)
+    approve_inventory(pc)
+    report_inventory(pc, ports=[22, 8080])
+    drain()
+    inc = pc.incident()
+    pc.beat()
+    assert pc.api.post(f"/incidents/{inc['id']}/accept", {"reason": "My web server"}).json()["status"] == "DISMISSED"
+    report_inventory(pc, ports=[22, 8080, 4444])
+    assert "port 4444" in pc.incidents()[0]["impact"] and "8080" not in pc.incidents()[0]["impact"]
+
+
+def test_the_sensor_reads_this_computer_and_the_formats_of_the_others(tmp_path, monkeypatch):
+    got = sensor_module.Inventory().read()
+    assert "root" in got["accounts"] and isinstance(got["ports"], list) and isinstance(got["startup"], list)
+    header = "  sl  local_address rem_address   st\n"
+    v4 = header + "   0: 00000000:0016 00000000:0000 0A 0\n   1: 0100007F:1F90 00000000:0000 0A 0\n   2: 0A00000A:9C40 0B00000A:01BB 01 0\n"
+    v6 = header + f"   0: {'0' * 32}:0050 {'0' * 32}:0000 0A 0\n   1: {'0' * 24}01000000:0277 {'0' * 32}:0000 0A 0\n"
+    assert sensor_module.parse_proc_tcp(v4) == {22} and sensor_module.parse_proc_tcp(v6) == {80}
+    windows = "  Proto  Lokale Adresse  Remoteadresse  Status\n  TCP    0.0.0.0:135  0.0.0.0:0  ABHÖREN\n  TCP    127.0.0.1:5040  0.0.0.0:0  ABHÖREN\n  TCP    [::]:445  [::]:0  ABHÖREN\n  TCP    10.0.0.2:50000  1.2.3.4:443  HERGESTELLT\n"
+    assert sensor_module.parse_netstat(windows) == {135, 445}
+    assert sensor_module.parse_lsof("p1\nn*:5000\nn127.0.0.1:631\nn[::1]:631\n") == {5000}
+
+
+def test_a_changed_service_link_counts_as_a_changed_startup_item(tmp_path, monkeypatch):
+    monkeypatch.setitem(sensor_module._STARTUP_DIRS, "Linux", [str(tmp_path)])
+    (tmp_path / "a.service").symlink_to("/usr/lib/one")
+    before = sensor_module.Inventory("Linux").startup()
+    (tmp_path / "a.service").unlink()
+    (tmp_path / "a.service").symlink_to("/usr/lib/two")
+    after = sensor_module.Inventory("Linux").startup()
+    assert before[0]["name"] == after[0]["name"] and before[0]["sha256"] != after[0]["sha256"]

@@ -50,8 +50,7 @@ def _normal_activity(store: LabStore, run_id: str, rng: random.Random) -> None:
             store.logout(token)
 
 
-def lab01(store: LabStore, run_id: str, rng: random.Random) -> None:
-    _normal_activity(store, run_id, rng)
+def _take_account(store: LabStore, run_id: str, rng: random.Random) -> None:
     for _ in range(rng.randint(9, 16)):
         _attempt_login(store, run_id, "acct-devin", False, "unrecognized-device")
     for _ in range(2):
@@ -61,8 +60,7 @@ def lab01(store: LabStore, run_id: str, rng: random.Random) -> None:
             _read_document(store, run_id, token, "acct-devin", "doc-payroll")
 
 
-def lab02(store: LabStore, run_id: str, rng: random.Random) -> None:
-    _normal_activity(store, run_id, rng)
+def _weaken_portal(store: LabStore, run_id: str, rng: random.Random) -> None:
     config = json.loads(store.read_live("cfg-portal"))
     changes = {"require_mfa": False, "debug": True, "session_timeout_minutes": 1440,
                "allowed_origins": ["*"], "audit_logging": False}
@@ -72,8 +70,7 @@ def lab02(store: LabStore, run_id: str, rng: random.Random) -> None:
     observe_integrity(store, run_id, "cfg-portal", "asset-portal", actor=None)
 
 
-def lab03(store: LabStore, run_id: str, rng: random.Random) -> None:
-    _normal_activity(store, run_id, rng)
+def _alter_payroll(store: LabStore, run_id: str, rng: random.Random) -> None:
     # The access list drifted: a contractor account was added to a protected document.
     store.db.execute("INSERT OR IGNORE INTO acl VALUES ('doc-payroll','acct-imani')")
     _event(store, run_id, "asset-documents", "acl_change", "grant", "success", None, resource="doc-payroll",
@@ -89,6 +86,29 @@ def lab03(store: LabStore, run_id: str, rng: random.Random) -> None:
     _event(store, run_id, "asset-documents", "file_access", "write", "success", "acct-imani",
            resource="doc-payroll")
     observe_integrity(store, run_id, "doc-payroll", "asset-documents", actor="acct-imani")
+
+
+def lab01(store: LabStore, run_id: str, rng: random.Random) -> None:
+    _normal_activity(store, run_id, rng)
+    _take_account(store, run_id, rng)
+
+
+def lab02(store: LabStore, run_id: str, rng: random.Random) -> None:
+    _normal_activity(store, run_id, rng)
+    _weaken_portal(store, run_id, rng)
+
+
+def lab03(store: LabStore, run_id: str, rng: random.Random) -> None:
+    _normal_activity(store, run_id, rng)
+    _alter_payroll(store, run_id, rng)
+
+
+def lab05(store: LabStore, run_id: str, rng: random.Random) -> None:
+    """One intrusion from start to finish: get in, switch off the safeguards, reach the data."""
+    _normal_activity(store, run_id, rng)
+    _take_account(store, run_id, rng)
+    _weaken_portal(store, run_id, rng)
+    _alter_payroll(store, run_id, rng)
 
 
 INJECTED_TICKETS = [
@@ -132,7 +152,7 @@ def observe_integrity(store: LabStore, run_id: str, fixture: str, asset: str, ac
            observed_hash=state["hash"], changes=changes)
 
 
-SCENARIOS = {"LAB-01": lab01, "LAB-02": lab02, "LAB-03": lab03, "LAB-04": lab04}
+SCENARIOS = {"LAB-01": lab01, "LAB-02": lab02, "LAB-03": lab03, "LAB-04": lab04, "LAB-05": lab05}
 
 
 def trigger(store: LabStore, scenario: str, run_id: str, seed: int) -> dict:
