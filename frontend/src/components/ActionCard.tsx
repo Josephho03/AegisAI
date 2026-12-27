@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { post } from "../api/client";
 import type { Action } from "../api/types";
-import { useCan } from "../app/session";
+import { useCan, useMe } from "../app/session";
 import { dateTime, duration, short } from "../utils/format";
 import { Checks, Diff, Modal, Notice, ReasonModal, Status, useToast } from "./ui";
 
@@ -38,20 +38,22 @@ export function ActionCard({ action, incidentStatus, planOpen }: { action: Actio
   const [dialog, setDialog] = useState<"" | "approve" | "reject" | "rollback">("");
   const reject = useAct("Rejected. Nothing was changed."), run = useAct("The worker is running it now."), back = useAct("Rollback started."), recheck = useAct();
   const toast = useToast();
+  const me = useMe();
   const waiting = planOpen && incidentStatus === "AWAITING_APPROVAL";
   const exec = action.execution;
-  const why = !can ? "Your role can view actions but not decide on them." : !waiting && action.status === "PROPOSED" && planOpen ? "Wait for the current step to finish." : "";
+  const mine = action.status === "PROPOSED" && action.approved_by.includes(me.email);
+  const why = mine && can ? "You approved this. Someone else must approve it too." : !can ? "Your role can view actions but not decide on them." : !waiting && action.status === "PROPOSED" && planOpen ? "Wait for the current step to finish." : "";
   return <article className="card stack" aria-label={action.title}>
     <div className="row between start"><div><h3>{action.title}</h3><p className="muted small">On <span className="mono break">{action.preview.label ?? action.target}</span>{action.params.account_id && <> for <span className="mono">{action.params.account_id}</span></>}, proposed by {action.proposed_by}</p></div><Status value={action.status} /></div>
     {action.status === "DENIED" && action.decision && <Notice tone="bad"><b>Denied: {action.decision.code}</b><br />{action.decision.reason}{action.rationale && <><br /><span className="small break">{action.rationale}</span></>}</Notice>}
     {action.preview.diff && !exec && action.status !== "EXPIRED" && <><p>{action.preview.effect}</p><Diff lines={action.preview.diff} /><details><summary>Preconditions, checks and rollback</summary><dl className="meta" style={{ marginTop: 10 }}><dt>Before running</dt><dd>{action.preview.preconditions?.join(". ")}</dd><dt>Afterwards</dt><dd>{action.preview.checks?.join(". ")}</dd><dt>If checks fail</dt><dd>{action.preview.rollback}</dd></dl></details></>}
-    {action.approval && <p className="small muted">{action.approval.decision === "approve" ? "Approved" : "Rejected"} by {action.approval.actor} at {dateTime(action.approval.created_at)}: “{action.approval.reason}”</p>}
+    {action.approval && <p className="small muted">{action.approval.decision === "approve" ? "Approved" : "Rejected"} by {action.approval.decision === "approve" && action.approved_by.length > 1 ? action.approved_by.join(" and ") : action.approval.actor} at {dateTime(action.approval.created_at)}: “{action.approval.reason}”</p>}
     {action.approvals_needed > 1 && action.status === "PROPOSED" && planOpen && <Notice tone="warn"><b>This needs {action.approvals_needed} different people.</b> {action.approved_by.length ? `Approved so far by ${action.approved_by.join(", ")}.` : "Nobody has approved it yet."}</Notice>}
     {action.status === "BLOCKED" && <Notice tone="bad">This was approved, but a condition changed before it ran, so it was blocked. Generate a new plan.</Notice>}
     {exec && <dl className="meta"><dt>Execution</dt><dd>{exec.status.toLowerCase()}{exec.duration_ms !== null && ` in ${duration(exec.duration_ms / 1000)}`}{exec.attempt > 1 && `, attempt ${exec.attempt}`}{exec.error && `: ${exec.error}`}</dd><dt>State before</dt><dd className="mono">{short(exec.pre_state_hash)}</dd><dt>State after</dt><dd className="mono">{short(exec.post_state_hash)}</dd></dl>}
     {action.checks.length > 0 && <div className="stack s"><h3>Independent checks</h3><Checks items={action.checks} /></div>}
     {(action.status === "PROPOSED" || action.status === "APPROVED") && planOpen && <div className="row no-print">
-      {action.status === "PROPOSED" ? <><button className="btn primary" disabled={!can || !waiting} onClick={() => setDialog("approve")}>Review and approve</button><button className="btn" disabled={!can || !waiting} onClick={() => setDialog("reject")}>Reject</button></>
+      {action.status === "PROPOSED" ? <><button className="btn primary" disabled={!can || !waiting || mine} onClick={() => setDialog("approve")}>Review and approve</button><button className="btn" disabled={!can || !waiting} onClick={() => setDialog("reject")}>Reject</button></>
         : <button className="btn primary" disabled={!can || !waiting || run.isPending} onClick={() => run.mutate(() => post(`/actions/${action.id}/execute`))}>Run approved action</button>}{why && <span className="small faint">{why}</span>}</div>}
     {action.status === "VERIFY_FAILED" && incidentStatus === "ROLLBACK_PENDING" && <Notice tone="bad"><b>The change ran, but it did not fix the problem.</b><br />The incident stays unresolved. Restore the snapshot taken before the change, then plan again.<div style={{ marginTop: 10 }}><button className="btn danger" disabled={!can} onClick={() => setDialog("rollback")}>Review rollback</button></div></Notice>}
     {action.status === "VERIFIED" && can && exec && <div className="no-print"><button className="btn sm" disabled={recheck.isPending} onClick={() => recheck.mutate(async () => { const r = await post<{ passed: boolean }>(`/executions/${exec.id}/verify`); toast(r.passed ? "Checked again just now: still passing." : "Checked again: at least one check fails now.", !r.passed); })}>{recheck.isPending ? "Checking…" : "Check again now"}</button></div>}

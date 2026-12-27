@@ -33,7 +33,7 @@ Last checked: 27 December 2026.
 | Check | Result |
 |---|---|
 | Backend and lab tests | 193 passed (run in four parallel parts) |
-| Frontend tests, ESLint, TypeScript | 25 passed, clean |
+| Frontend tests, ESLint, TypeScript | 26 passed, clean |
 | ruff, mypy | Clean |
 | Browser tests against two separate Docker installs | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
 | Fresh install with empty volumes | Pass |

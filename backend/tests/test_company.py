@@ -164,7 +164,9 @@ def test_two_different_people_must_approve(db, lab):
     assert admin.post(f"/actions/{action['id']}/approve", body).json()["status"] == "APPROVED"
     assert admin.post(f"/actions/{action['id']}/execute").status_code == 202
     drain()
-    assert responder.get(f"/incidents/{inc['id']}").json()["status"] == "RESOLVED"
+    done = responder.get(f"/incidents/{inc['id']}").json()
+    assert done["status"] == "RESOLVED"
+    assert done["plans"][0]["actions"][0]["approved_by"] == ["responder@aegis.local", "admin@aegis.local"]
 
 
 def test_the_worker_checks_the_second_person_itself(db):

@@ -79,3 +79,9 @@ test("an action that needs two people does not offer to run after the first appr
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(calls.map((c) => c.url)).toEqual(["/actions/act_1/approve"]);
 });
+
+test("someone who already approved is told to wait for a second person", () => {
+  show(<ActionCard action={action({ approvals_needed: 2, approved_by: ["responder@aegis.local"] })} incidentStatus="AWAITING_APPROVAL" planOpen />);
+  expect(screen.getByRole("button", { name: "Review and approve" })).toHaveProperty("disabled", true);
+  expect(screen.getByText(/Someone else must approve it too/)).toBeTruthy();
+});

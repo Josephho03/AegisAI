@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, post } from "../api/client";
 import type { Action, Incident, LabRun, LabRunDetail, LabState, Mode, Paged, RunIncident, Scenario, Scenarios } from "../api/types";
-import { useCan, useLab } from "../app/session";
+import { useCan, useLab, useMe } from "../app/session";
 import { Approve, useAct } from "../components/ActionCard";
 import { EventTimeline } from "../components/Evidence";
 import { SwitchSpace } from "../components/Spaces";
@@ -49,10 +49,10 @@ function usePlayback(id: string, beats: Beat[], fresh: boolean, onBeat: (b: Beat
 }
 
 function ActionLine({ action, waiting }: { action: Action; waiting: boolean }) {
-  const can = useCan("respond"), [open, setOpen] = useState(false), left = action.approvals_needed - action.approved_by.length;
+  const can = useCan("respond"), [open, setOpen] = useState(false), left = action.approvals_needed - action.approved_by.length, mine = action.approved_by.includes(useMe().email);
   return <li className="duty"><div className="row between start" style={{ flexWrap: "nowrap" }}><div><b>{/^[A-Z_]+$/.test(action.title) ? sentence(action.title) : action.title}</b><br /><span className="mono faint break">{action.target}</span></div>{!(waiting && action.status === "PROPOSED") && <Status value={action.status} />}</div>
     {action.status === "DENIED" && action.decision && <p className="small muted">{action.decision.reason}</p>}
-    {action.status === "PROPOSED" && waiting && <><button className="btn primary sm" disabled={!can} title={can ? undefined : "Needs the responder role"} onClick={() => setOpen(true)}>Review and approve</button>{action.approvals_needed > 1 && <span className="small muted">{left === 1 ? "One more person must approve" : `${left} people must approve`}</span>}</>}
+    {action.status === "PROPOSED" && waiting && <><button className="btn primary sm" disabled={!can || mine} title={can ? undefined : "Needs the responder role"} onClick={() => setOpen(true)}>Review and approve</button>{action.approvals_needed > 1 && <span className="small muted">{mine ? "You approved. Someone else must too" : left === 1 ? "One more person must approve" : `${left} people must approve`}</span>}</>}
     {open && <Approve action={action} onClose={() => setOpen(false)} />}</li>;
 }
 
