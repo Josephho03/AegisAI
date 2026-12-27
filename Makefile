@@ -35,7 +35,7 @@ e2e: ## Browser acceptance tests against the running stack
 	cd e2e && npm ci --no-audit --no-fund && npx playwright install chromium && npm test
 lint: ## Lint and type-check
 	cd backend && uv run ruff check . ../lab ../ml && uv run mypy app
-	cd frontend && npm run lint && npm run typecheck
+	cd frontend && npm ci --no-audit --no-fund && npm run lint && npm run typecheck
 train: ## Retrain the anomaly model locally
 	cd backend && uv run python ../ml/train.py && uv run python ../ml/evaluate.py
 screenshots: ## Refresh docs/screenshots from the running stack
