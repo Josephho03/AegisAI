@@ -1,4 +1,5 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { createHmac } from "node:crypto";
 import { password } from "../env.mjs";
 
 type Role = "viewer" | "analyst" | "responder" | "admin";
@@ -47,16 +48,38 @@ export async function resetLab(page: Page) {
   await expect(page.getByRole("dialog")).toBeHidden();
 }
 
+/** Holds the launch button like a person would, then skips the replay to its end. */
+export async function launch(page: Page, scenario: string, incidents = 1) {
+  const button = page.getByRole("button", { name: `Launch ${scenario}` });
+  await expect(button).toBeEnabled();
+  await button.hover();
+  await page.mouse.down();
+  await expect(page).toHaveURL(/run=/);
+  await page.mouse.up();
+  await expect(async () => {
+    await page.getByLabel("Position in the recording").press("End", { timeout: 1000 });
+    await expect(page.getByRole("link", { name: "Open the incident" })).toHaveCount(incidents, { timeout: 500 });
+  }).toPass();
+}
+
+/** The code an authenticator app would show (RFC 6238). */
+export function code(key: string, at = Date.now()) {
+  const bits = [...key.replace(/[\s=]/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const mac = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(counter).digest(), o = mac[19]! & 15;
+  return String((mac.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
 /** Runs a scenario from the lab page and opens its incident. Returns the incident id. */
 export async function run(page: Page, scenario: string, options: { mode?: string; fail?: boolean } = {}) {
   await page.goto("/lab");
   await page.locator("button.scen", { hasText: scenario }).click();
   await page.getByRole("button", { name: options.mode ?? "AI-assisted", exact: true }).click();
   if (options.fail) await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: `Run ${scenario}` }).click();
-  await expect(page).toHaveURL(/run=/);
-  await page.getByRole("link", { name: /Review the response|Open the incident/ }).click();
+  await launch(page, scenario);
+  await page.getByRole("link", { name: "Open the incident" }).first().click();
   await expect(page).toHaveURL(/incidents\/inc_/);
+  await expect(page.getByLabel("Lifecycle")).toBeVisible(); // the address changes before the lab page, which also has approve buttons, is gone
   return page.url().split("/incidents/")[1]!.split("?")[0]!;
 }
 

@@ -8,11 +8,11 @@ import { Toasts } from "../src/components/ui";
 
 export const session = { permissions: ["read", "investigate", "respond", "lab", "ingest"] as string[], lab: true };
 vi.mock("../src/app/session", () => ({
-  useMe: () => ({ email: "responder@aegis.local", name: "Remy", role: "responder", permissions: session.permissions, workspace: { id: "ws-lab", name: "Practice lab", is_lab: session.lab }, workspaces: [] }),
+  useMe: () => ({ user_id: "usr_1", second_factor: false, email: "responder@aegis.local", name: "Remy", role: "responder", permissions: session.permissions, workspace: { id: "ws-lab", name: "Practice lab", is_lab: session.lab }, workspaces: [] }),
   useLab: () => session.lab,
   useGuide: () => () => {},
   useCan: (p: string) => session.permissions.includes(p),
-  useLive: () => ({ connected: true, last: undefined }),
+  useLive: () => ({ state: "live", last: undefined }),
 }));
 
 export type Call = { method: string; url: string; body: unknown };
@@ -39,5 +39,5 @@ export const action = (extra: Partial<Action> = {}): Action => ({
   id: "act_1", plan_id: "plan_1", action_type: "LAB_RESTORE_APPROVED_CONFIG", title: "Restore approved configuration", target: "cfg-portal",
   params: { baseline_id: "base-cfg-portal-v1" }, status: "PROPOSED", action_hash: "a".repeat(64), proposed_by: "runbook", rationale: "",
   preview: { effect: "Replaces the live file.", diff: ["- debug: true", "+ debug: false"], preconditions: [], checks: [], rollback: "Restore the snapshot" },
-  decision: null, approval: null, execution: null, checks: [], ...extra,
+  decision: null, approval: null, execution: null, checks: [], approved_by: [], approvals_needed: 1, ...extra,
 } as unknown as Action);

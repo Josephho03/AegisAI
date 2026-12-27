@@ -66,3 +66,16 @@ test("a denied proposal shows the policy code and has no approve button", () => 
   expect(screen.getByText(/OUT_OF_SCOPE/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
 });
+
+test("an action that needs two people does not offer to run after the first approval", async () => {
+  const calls = server({ "POST /actions/act_1/approve": {} });
+  show(<ActionCard action={action({ approvals_needed: 2 })} incidentStatus="AWAITING_APPROVAL" planOpen />);
+  expect(screen.getByText("Nobody has approved it yet.", { exact: false })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Review and approve" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByRole("checkbox")).toBeNull();
+  await userEvent.type(dialog.getByRole("textbox"), "Checked by me");
+  await userEvent.click(dialog.getByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls.map((c) => c.url)).toEqual(["/actions/act_1/approve"]);
+});

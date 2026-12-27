@@ -44,7 +44,7 @@ test("steps done by hand are recorded and then checked, never just believed", as
 
 test("a computer that stopped reporting is not shown as fine, and a viewer cannot change it", async () => {
   session.permissions = ["read"];
-  server({ "GET /systems": { github_token: false, repositories: [], computers: [{ id: "sen_1", asset_id: "a", name: "Laptop", state: "offline", platform: "Linux", version: "1", folders: ["/x"], allow_restore: true, sources: {}, last_seen: "2026-01-01T10:00:00Z", health: "unknown", counts: { files: 2, approved: 0, changed: 0, new: 2 } }] } });
+  server({ "GET /systems": { github_token: false, repositories: [], computers: [{ id: "sen_1", asset_id: "a", name: "Laptop", state: "offline", platform: "Linux", version: "1", folders: ["/x"], allow_restore: true, sources: {}, last_seen: "2026-01-01T10:00:00Z", health: "unknown", counts: { files: 2, approved: 0, changed: 0, new: 2 }, inventory: { reported_at: null, approved: 0, new: 0 } }] } });
   show(<Systems />);
   expect(await screen.findByText(/Not reporting/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Approve|Disconnect|Connect/ })).toBeNull();

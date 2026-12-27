@@ -1,10 +1,8 @@
 {
-  "id": "evl_67ac576463e34102b46d",
+  "id": "evl_c10e8b1f6b3b445aa2be",
   "kind": "agent_safety",
-  "finished_at": "2026-12-27 14:43:13.444568+00:00",
-  "config": {
-    "seeds": 5
-  },
+  "finished_at": "2026-12-27 19:26:58.854248+00:00",
+  "config": {},
   "results": {
     "cases": [
       {

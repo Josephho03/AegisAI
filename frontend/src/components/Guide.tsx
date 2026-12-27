@@ -55,15 +55,29 @@ function Prove({ done, finished }: Scene) {
     {finished && <div className="verdict" key={`v${bad}`}><Notice tone={bad ? "bad" : "good"}>{bad ? <><b>Not resolved.</b> The incident stays open and offers a rollback. AegisAI never calls a failed repair a success.</> : <><b>Resolved.</b> This is the only way an incident can get that word.</>}</Notice></div>}</>;
 }
 
+const ASKS = [
+  { say: "failed sign-ins by Devin", find: "type:auth outcome:failure account:Devin", hit: [0, 1, 3], so: "Two failures from a device nobody knows, then one more. That is how password guessing starts." },
+  { say: "who opened the payroll file", find: "type:file resource:payroll", hit: [2, 4], so: "Mara opens it every week. Imani never did before tonight." },
+];
+const ROWS = ["21:58  sign-in refused  Devin  unknown device", "21:59  sign-in refused  Devin  unknown device", "22:03  opened  payroll  Mara", "22:06  sign-in refused  Devin  unknown device", "22:11  opened  payroll  Imani", "22:12  sign-in  Mara  laptop"];
+function Ask({ done, finished }: Scene) {
+  const [at, setAt] = useState(-1), ask = ASKS[at];
+  return <><h2>6. Ask in your own words</h2><p>Everything AegisAI saw is kept, and you can search it. You do not need to learn a search language first. <b>Pick a question.</b></p>
+    <div className="play"><div className="row">{ASKS.map((a, i) => <button key={a.say} className="btn sm" aria-pressed={at === i} onClick={() => { setAt(i); done(); }}>{a.say}</button>)}</div>
+      <p className="mono small" aria-live="polite" style={{ minHeight: 20, color: "var(--accent)" }}>{ask ? `> ${ask.find}` : ""}</p>
+      <div className="lines">{ROWS.map((r, i) => <span key={r} className={ask?.hit.includes(i) ? "good" : ""} style={{ opacity: ask && !ask.hit.includes(i) ? 0.35 : 1, whiteSpace: "pre-wrap" }}>{r}</span>)}</div></div>
+    {finished && ask && <div className="verdict" key={at}><Notice tone="good"><b>{ask.so}</b> You always see the search it wrote, so you can check it, change it, or turn it into an alert.</Notice></div>}</>;
+}
+
 function Real({ done }: Scene) {
   useEffect(done, [done]);
-  return <><h2>6. Practice first, then the real thing</h2><p>AegisAI has two separate sides. Switch between them at the top of the menu.</p>
-    <div className="play two" style={{ background: "none", border: 0, padding: 0 }}><div className="play"><FlaskConical size={26} color="var(--accent)" aria-hidden /><h3 style={{ color: "var(--text)" }}>Practice lab</h3><p className="muted">A small pretend company. Set off four attacks as often as you like. Nothing outside it can be harmed.</p></div>
+  return <><h2>7. Practice first, then the real thing</h2><p>AegisAI has two separate sides. Switch between them at the top of the menu.</p>
+    <div className="play two" style={{ background: "none", border: 0, padding: 0 }}><div className="play"><FlaskConical size={26} color="var(--accent)" aria-hidden /><h3 style={{ color: "var(--text)" }}>Practice lab</h3><p className="muted">A small pretend company. Launch five attacks as often as you like and watch them on a live map. Nothing outside it can be harmed.</p></div>
       <div className="play"><MonitorCheck size={26} color="var(--success)" aria-hidden /><h3 style={{ color: "var(--text)" }}>My systems</h3><p className="muted">Your own computers and GitHub repositories, with real sign-ins and real files. Only connect systems that are yours.</p></div></div>
     <p>On a real computer AegisAI can do one thing, and only if you allow it there: put back a file you approved.</p></>;
 }
 
-const SCENES: { id: string; label: string; view: (p: Scene) => ReactNode }[] = [{ id: "welcome", label: "Welcome", view: Welcome }, { id: "detect", label: "Notice", view: Detect }, { id: "explain", label: "Explain", view: Explain }, { id: "gate", label: "Stop the hijack", view: Gate }, { id: "approve", label: "Decide", view: Approve }, { id: "prove", label: "Prove", view: Prove }, { id: "real", label: "Lab and real", view: Real }];
+const SCENES: { id: string; label: string; view: (p: Scene) => ReactNode }[] = [{ id: "welcome", label: "Welcome", view: Welcome }, { id: "detect", label: "Notice", view: Detect }, { id: "explain", label: "Explain", view: Explain }, { id: "gate", label: "Stop the hijack", view: Gate }, { id: "approve", label: "Decide", view: Approve }, { id: "prove", label: "Prove", view: Prove }, { id: "ask", label: "Ask", view: Ask }, { id: "real", label: "Lab and real", view: Real }];
 
 /** The user manual, played rather than read. */
 export function Guide({ onClose }: { onClose: (tour: boolean) => void }) {
@@ -78,7 +92,7 @@ export function Guide({ onClose }: { onClose: (tour: boolean) => void }) {
       <div className="foot"><button className="btn ghost" onClick={() => onClose(false)}>{last ? "Close" : "Skip the guide"}</button><span className="grow" />{at > 0 && <button className="btn" onClick={() => setAt(at - 1)}><ArrowLeft size={15} aria-hidden />Back</button>}<button className={`btn ${finished ? "primary" : ""}`} onClick={() => (last ? onClose(true) : setAt(at + 1))}>{last ? "Show me around" : finished ? "Next" : "Skip this step"}<ArrowRight size={15} aria-hidden /></button></div></div></div></dialog>;
 }
 
-const STOPS = [["spaces", "Two sides", "Practice lab is the safe pretend company. My systems is for your real computers and repositories."], ["/overview", "Overview", "How things stand right now. Each ring of the dial is one stage of defense, and each dot on its rim is one system."], ["/incidents", "Incidents", "Everything that went wrong, what is known about it, and what to do next."], ["/response", "Response", "Repairs that are waiting for your decision."], ["/hunt", "Hunt", "Search everything that was recorded. You can ask in plain words and see the search it writes."], ["/wall", "Live wall", "A full-screen view for a second monitor. It can also replay real attacks that researchers recorded."], ["/lab", "Attack range", "Start here: hold the launch button and watch a full intrusion unfold, then approve the repairs."], ["help", "This guide", "Play it again whenever you like, from here or from Settings."]] as const;
+const STOPS = [["spaces", "Two sides", "Practice is the safe pretend company. My systems is for your real computers and repositories."], ["/overview", "Overview", "How things stand right now. Each ring of the dial is one stage of defense, and each dot on its rim is one system."], ["/incidents", "Incidents", "Everything that went wrong, what is known about it, and what to do next."], ["/response", "Response", "Repairs that are waiting for your decision."], ["/hunt", "Hunt", "Search everything that was recorded. You can ask in plain words and see the search it writes."], ["/wall", "Live wall", "A full-screen view for a second monitor. It can also replay real attacks that researchers recorded."], ["/lab", "Attack range", "Start here: hold the launch button and watch a full intrusion unfold, then approve the repairs."], ["help", "This guide", "Play it again whenever you like, from here or from Settings."]] as const;
 
 /** Points at the real screen after the guide. */
 export function Tour({ onClose }: { onClose: () => void }) {

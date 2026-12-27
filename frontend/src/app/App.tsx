@@ -40,7 +40,7 @@ function Gate() {
   if (me.isPending) return <div role="status" className="empty" style={{ minHeight: "100vh", alignContent: "center" }}>Opening AegisAI</div>;
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />;
   if (!me.data) return <Empty title="AegisAI is not reachable">{me.error?.message}<div style={{ marginTop: 12 }}><button className="btn" onClick={() => void me.refetch()}>Try again</button></div></Empty>;
-  if (me.data.must_change_password) return <main className="solo"><div className="card"><PasswordForm first /></div></main>;
+  if (me.data.must_change_password) return <main className="solo"><div className="brand"><img src="/emblem.svg" alt="" /><span>AegisAI</span></div><div className="card"><PasswordForm first /></div></main>;
   return <MeProvider value={me.data}><LiveProvider key={me.data.workspace.id}><Shell /></LiveProvider></MeProvider>;
 }
 

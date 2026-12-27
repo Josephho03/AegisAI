@@ -141,6 +141,7 @@ test("9. keyboard users can approve, and Escape closes the dialog", async ({ pag
   await resetLab(page);
   await run(page, "LAB-02");
   const open = page.getByRole("button", { name: "Review and approve" });
+  await expect(open).toBeEnabled(); // it is disabled until the plan is ready, and a disabled button cannot take focus
   await open.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();

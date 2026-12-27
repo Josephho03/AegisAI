@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { call, get, signIn } from "./helpers";
 
-const PAGES = ["overview", "incidents", "assets", "assets/asset-documents", "relationships", "analyst", "response", "playbooks", "policies", "lab", "evaluation", "reports", "audit", "settings"];
+const PAGES = ["overview", "incidents", "assets", "assets/asset-documents", "relationships", "analyst", "response", "playbooks", "policies", "lab", "lab?view=hijack", "evaluation", "reports", "audit", "settings", "hunt?q=type:auth", "rules", "rules?tab=watchlist", "coverage", "team", "wall", "wall?view=attacks"];
 
 for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["tablet", 1024, 768, false], ["phone, reduced motion", 390, 844, true]] as const) {
   test(`every page renders without errors or sideways scrolling: ${name}`, async ({ browser }) => {
@@ -20,7 +20,7 @@ for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["t
       if (over > 0) problems.push(`${path}: ${over}px too wide`);
     }
     await call(page.request, "/me/workspace", { workspace_id: "ws-live" });
-    for (const path of ["overview", "systems", "incidents", "assets", "policies", "playbooks", "lab", "evaluation", "settings"]) {
+    for (const path of ["overview", "systems", "incidents", "assets", "policies", "playbooks", "lab", "evaluation", "settings", "hunt", "rules", "coverage", "wall"]) {
       await page.goto(`/${path}`);
       await expect(page.locator("h1")).toBeVisible();
       await expect(page.locator(".skel")).toHaveCount(0);
@@ -31,7 +31,7 @@ for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["t
     await page.goto("/settings");
     await page.getByRole("button", { name: "Play the guide" }).click();
     const guide = page.getByRole("dialog", { name: "Interactive guide" });
-    for (const name of ["Notice", "Explain", "Stop the hijack", "Decide", "Prove", "Lab and real"]) {
+    for (const name of ["Notice", "Explain", "Stop the hijack", "Decide", "Prove", "Ask", "Lab and real"]) {
       await guide.getByRole("button", { name, exact: true }).click();
       if (await guide.evaluate((d) => d.scrollWidth > d.clientWidth)) problems.push(`guide ${name} is too wide`);
     }

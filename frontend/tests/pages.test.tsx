@@ -55,7 +55,7 @@ test("the response queue has a useful empty state", async () => {
   server({ "GET /response/actions": { items: [], total: 0, counts: { awaiting: 0 } } });
   show(<ResponsePage />);
   expect(await screen.findByText("No actions are waiting for a decision")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Defense lab" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "attack range" })).toBeTruthy();
 });
 
 test("model text can never become markup", () => {
