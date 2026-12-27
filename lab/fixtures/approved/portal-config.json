@@ -1,0 +1,9 @@
+{
+  "app_name": "Northwind Sample Portal",
+  "require_mfa": true,
+  "session_timeout_minutes": 30,
+  "debug": false,
+  "max_login_attempts": 5,
+  "allowed_origins": ["https://portal.lab.invalid"],
+  "audit_logging": true
+}

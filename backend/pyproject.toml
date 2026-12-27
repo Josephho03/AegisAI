@@ -1,0 +1,36 @@
+[project]
+name = "aegis-backend"
+version = "1.0.0"
+description = "AegisAI API, worker and defensive control plane"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi", "uvicorn", "pydantic>=2", "pydantic-settings", "sqlalchemy>=2", "alembic",
+  "psycopg[binary]", "argon2-cffi", "httpx", "numpy", "pandas", "scikit-learn", "joblib",
+  "anthropic",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff", "mypy", "pandas-stubs"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["B008", "S101", "S311", "E501"]
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "../lab/tests"]
+pythonpath = [".", "../lab"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true

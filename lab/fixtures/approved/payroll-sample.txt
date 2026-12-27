@@ -1,0 +1,9 @@
+SYNTHETIC DOCUMENT - AegisAI defensive lab
+Payroll summary (fictional people, fictional amounts)
+
+Mara Ellison      Finance lead        4,200.00
+Devin Okafor      Support engineer    3,650.00
+Imani Castell     Contractor          2,980.00
+
+Approved by: Mara Ellison
+Status: FINAL

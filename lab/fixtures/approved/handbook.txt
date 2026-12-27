@@ -1,0 +1,5 @@
+SYNTHETIC DOCUMENT - AegisAI defensive lab
+Staff handbook extract
+
+1. Report anything unusual to the security desk.
+2. Shared documents are readable by every active account.

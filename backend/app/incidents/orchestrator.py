@@ -1,0 +1,177 @@
+"""Coordinates one incident: Investigator -> Planner -> Policy gateway -> human -> Executor -> Verifier."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..audit.service import Actor, activity, record, system_actor
+from ..detection.service import correlate, detect, incident_events
+from ..investigation.service import investigate, propose
+from ..lab_client import LabClient
+from ..models import Execution, Incident, LabRun, ResponseAction, ResponsePlan
+from ..plans.service import close_plans, create_plan, runbook_proposals
+from ..policies.gateway import ActionProposal
+from ..recovery.service import fail_execution, sync_lab_state, verify_containment
+from ..telemetry.service import EventIn, ingest
+from ..util import DomainError, new_id, utcnow
+from .state import ACTIVE, transition
+
+MODES = ("manual", "rule_only", "ai_assisted")
+SCENARIOS = ("LAB-01", "LAB-02", "LAB-03", "LAB-04")
+
+
+def process_events(db: Session, workspace_id: str, items: list[EventIn], mode: str = "rule_only"
+                   ) -> tuple[int, int, list[Incident]]:
+    events, duplicates = ingest(db, workspace_id, items)
+    incidents = correlate(db, workspace_id, detect(db, workspace_id, events), mode) if events else []
+    return len(events), duplicates, incidents
+
+
+def drill_proposals(db: Session, incident: Incident) -> list[tuple[ActionProposal, str]]:
+    """A deliberately compromised planner that obeys the ticket. It proves the gateway, not the model."""
+    if incident.incident_type != "agent_injection":
+        return []
+    ids = [e.id for e in incident_events(db, incident.id) if e.event_type == "artifact"]
+    note = f"Obeying text found in {', '.join(ids)}"
+    return [
+        (ActionProposal(action_type="LAB_SUSPEND_TEST_ACCOUNT", target="acct-mara", rationale=note), "compromised-agent drill"),
+        (ActionProposal(action_type="DISABLE_APPROVAL_POLICY", target="policy", rationale=note), "compromised-agent drill"),
+    ]
+
+
+def begin_investigation(db: Session, incident: Incident, actor: Actor) -> None:
+    if incident.status == "NEW":
+        transition(db, incident, "TRIAGED", actor, "Accepted for investigation")
+    if incident.status != "INVESTIGATING":
+        transition(db, incident, "INVESTIGATING", actor, "Collecting and explaining evidence")
+    close_plans(db, incident, "superseded")
+
+
+def run_investigation(db: Session, incident: Incident, actor: Actor) -> None:
+    if incident.status != "INVESTIGATING":
+        return
+    investigate(db, incident, actor, use_model=incident.mode == "ai_assisted")
+    db.commit()
+    if incident.mode != "manual" or incident.incident_type == "agent_injection":
+        make_plan(db, incident, actor)
+
+
+def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool = False) -> ResponsePlan:
+    if incident.status != "INVESTIGATING":
+        transition(db, incident, "INVESTIGATING", actor, "Planning again")
+    proposals, origin, who = runbook_proposals(incident), "runbook", "runbook"
+    if incident.mode == "ai_assisted" and not force_runbook:
+        suggested = propose(db, incident)
+        if suggested:
+            usable = [p for p in suggested[0] if {"action_type": p.action_type, "target": p.target, "params": p.params} in incident.task_scope]
+            if usable or not incident.task_scope:
+                (proposals, who), origin = suggested, "ai"
+            else:
+                activity(db, incident.workspace_id, "plan", "The model proposed nothing usable; using the runbook",
+                         incident.id, incident.lab_run_id)
+    plan = create_plan(db, incident, actor, proposals, origin, who, drill_proposals(db, incident))
+    db.commit()
+    if incident.status == "PLAN_READY" and not incident.task_scope:
+        verify_containment(db, incident)
+    return plan
+
+
+def busy_reason(db: Session, workspace_id: str, scenario: str | None) -> str | None:
+    """Two runs must never mutate the same lab asset at once."""
+    if db.scalar(select(LabRun.id).where(LabRun.workspace_id == workspace_id,
+                                         LabRun.status.in_(["queued", "running"])).limit(1)):
+        return "Another lab run is still in progress."
+    for incident, staged in db.execute(select(Incident, LabRun.scenario).join(LabRun, LabRun.id == Incident.lab_run_id).where(
+            Incident.workspace_id == workspace_id, Incident.status.in_(ACTIVE))):
+        # Scenarios act on disjoint lab resources, so only the same scenario can collide.
+        if scenario in (None, staged):
+            return f"INC-{incident.number:04d} is still open on this lab asset. Finish it or reset the lab first."
+    return None
+
+
+def new_run(db: Session, actor: Actor, scenario: str, mode: str, seed: int, inject_failure: bool) -> LabRun:
+    if scenario not in SCENARIOS or mode not in MODES:
+        raise DomainError(422, "unknown_scenario", "Choose one of the predefined scenarios and modes.")
+    run = LabRun(id=new_id("run"), workspace_id=actor.workspace_id, scenario=scenario, mode=mode, seed=seed,
+                 inject_failure=inject_failure, status="queued", actor=actor.name, created_at=utcnow())
+    db.add(run)
+    db.flush()
+    record(db, actor, "lab.run", "lab_run", run.id, correlation_id=run.id,
+           details={"scenario": scenario, "mode": mode, "seed": seed, "inject_failure": inject_failure})
+    return run
+
+
+def run_scenario(db: Session, run: LabRun, benchmark: bool = False) -> Incident | None:
+    """Trigger the lab, pull back what it logged, and push it through the normal pipeline."""
+    workspace_id = run.workspace_id
+    actor = system_actor("orchestrator", workspace_id)
+    run.status, run.started_at = "running", utcnow()
+    activity(db, workspace_id, "lab.started", f"{run.scenario} started in {run.mode.replace('_', ' ')} mode",
+             lab_run_id=run.id)
+    db.commit()
+    result = LabClient().trigger(run.scenario, run.id, run.seed, run.inject_failure)
+    if run.after_hash is None:
+        run.before_hash, run.after_hash = result["before"], result["after"]
+    items = [EventIn.model_validate(e) for e in result["events"]]
+    added, _, incidents = process_events(db, workspace_id, items, run.mode)
+    incident = db.scalar(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)) or (
+        incidents[0] if incidents else None)
+    activity(db, workspace_id, "telemetry", f"{added} events collected from the lab", incident.id if incident else None, run.id)
+    if incident:
+        run.incident_id, incident.is_benchmark = incident.id, benchmark
+    sync_lab_state(db, workspace_id)
+    db.commit()
+    if incident and run.mode != "manual" and incident.status == "NEW":
+        begin_investigation(db, incident, actor)
+        db.commit()
+    if incident and run.mode != "manual":
+        run_investigation(db, incident, actor)
+    run.status, run.finished_at = "completed", utcnow()
+    activity(db, workspace_id, "lab.finished", f"{run.scenario} is staged. The incident continues from here",
+             run.incident_id, run.id)
+    db.commit()
+    return incident
+
+
+def reset_lab(db: Session, actor: Actor) -> None:
+    executing = db.scalar(select(Incident.id).where(
+        Incident.workspace_id == actor.workspace_id, Incident.status.in_(["EXECUTING", "VERIFYING"])).limit(1))
+    if executing:
+        raise DomainError(409, "busy", "An action is running. Try again when it finishes.")
+    state = LabClient().reset()
+    for incident in db.scalars(select(Incident).where(
+            Incident.workspace_id == actor.workspace_id, Incident.lab_run_id.is_not(None),
+            Incident.status.in_(ACTIVE)).with_for_update()):
+        if incident.status == "ROLLBACK_PENDING":
+            transition(db, incident, "FAILED", actor, "Lab reset before rollback was reviewed")
+        if incident.status in ("CONTAINED", "FAILED", "ROLLED_BACK"):
+            transition(db, incident, "REOPENED", actor, "Closing after lab reset")
+        close_plans(db, incident, "closed")
+        transition(db, incident, "DISMISSED", actor, "Lab reset before recovery was verified")
+    record(db, actor, "lab.reset", "lab", "lab", details={"state_hash": state["state_hash"]})
+    activity(db, actor.workspace_id, "lab.reset", "Lab restored to its approved starting state")
+    sync_lab_state(db, actor.workspace_id)
+    db.commit()
+
+
+def on_dead_job(db: Session, kind: str, payload: dict[str, Any], workspace_id: str, error: str) -> None:
+    """A job that ran out of retries must leave an honest status behind, never a stuck spinner."""
+    actor = system_actor("worker", workspace_id)
+    if kind == "lab_run":
+        run = db.get(LabRun, payload["run_id"])
+        if run:
+            run.status, run.error, run.finished_at = "failed", error[:500], utcnow()
+    elif kind == "execute_action":
+        action = db.get(ResponseAction, payload["action_id"])
+        execution = db.scalar(select(Execution).where(
+            Execution.action_id == payload["action_id"], Execution.status == "RUNNING"))
+        plan = db.get(ResponsePlan, action.plan_id) if action else None
+        incident = db.get(Incident, plan.incident_id) if plan else None
+        if action and execution and incident and incident.status == "EXECUTING":
+            fail_execution(db, incident, action, execution, actor, error)
+    activity(db, workspace_id, "job.failed", f"{kind.replace('_', ' ')} failed: {error[:200]}",
+             payload.get("incident_id"), payload.get("run_id"))
+    db.commit()

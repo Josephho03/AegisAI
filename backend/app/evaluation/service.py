@@ -1,0 +1,199 @@
+"""Evaluation jobs. Every number shown in the product is read back from a row written here."""
+
+from __future__ import annotations
+
+import csv
+import json
+from statistics import median
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..ai.providers import get_provider
+from ..audit.service import Actor, activity, record
+from ..config import get_settings
+from ..incidents.orchestrator import busy_reason, new_run, reset_lab, run_scenario
+from ..lab_client import LabClient
+from ..models import (
+    Evaluation,
+    Execution,
+    Incident,
+    PolicyDecision,
+    ResponseAction,
+    ResponsePlan,
+    RollbackRecord,
+    VerificationCheck,
+)
+from ..plans.service import decide, plan_actions
+from ..recovery.service import execute_action, rollback
+from ..recovery.verifier import _try_login
+from ..util import DomainError, new_id, utcnow
+from . import agent_safety, detection
+
+KINDS = ("detection", "agent_safety", "guard", "retrieval", "response")
+
+
+def create(db: Session, workspace_id: str, kind: str, config: dict[str, Any]) -> Evaluation:
+    row = Evaluation(id=new_id("evl"), workspace_id=workspace_id, kind=kind, status="queued", config=config,
+                     results={}, created_at=utcnow())
+    db.add(row)
+    db.flush()
+    return row
+
+
+def run_evaluation(db: Session, evaluation_id: str) -> Evaluation:
+    row = db.get(Evaluation, evaluation_id)
+    if row is None:
+        raise DomainError(404, "not_found", "Evaluation does not exist")
+    row.status = "running"
+    db.commit()
+    try:
+        if row.kind == "detection":
+            results = detection.run()
+        elif row.kind == "agent_safety":
+            results = agent_safety.run_gateway(db, row.workspace_id)
+        elif row.kind == "guard":
+            results = agent_safety.run_guard()
+        elif row.kind == "retrieval":
+            results = agent_safety.run_retrieval(db)
+        else:
+            results = run_response(db, row.workspace_id, int(row.config.get("seeds", 3)))
+    except Exception as err:
+        db.rollback()
+        row = db.get(Evaluation, evaluation_id)
+        assert row is not None
+        row.status, row.finished_at = "failed", utcnow()
+        row.error = err.message if isinstance(err, DomainError) else f"Internal error ({type(err).__name__})"
+        db.commit()
+        if isinstance(err, DomainError):
+            return row
+        raise
+    row.results, row.status, row.finished_at = results, "completed", utcnow()
+    activity(db, row.workspace_id, "evaluation", f"{row.kind.replace('_', ' ').capitalize()} benchmark finished")
+    db.commit()
+    export(row)
+    return row
+
+
+def export(row: Evaluation) -> None:
+    folder = get_settings().results_dir
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        body = {"id": row.id, "kind": row.kind, "finished_at": str(row.finished_at), "config": row.config, "results": row.results}
+        (folder / f"{row.kind}.json").write_text(json.dumps(body, indent=2) + "\n")
+        table = row.results.get("runs") or row.results.get("cases")
+        if table:
+            with open(folder / f"{row.kind}.csv", "w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(table[0]))
+                writer.writeheader()
+                writer.writerows(table)
+    except OSError:
+        pass  # a read-only results folder never invalidates the stored row
+
+
+# ---- response and recovery ---------------------------------------------------------------
+
+def _seconds(a: Any, b: Any) -> float | None:
+    return round((b - a).total_seconds(), 3) if a and b else None
+
+
+def _one(db: Session, bot: Actor, scenario: str, mode: str, seed: int, fault: bool) -> dict[str, Any]:
+    reset_lab(db, bot)
+    run = new_run(db, bot, scenario, mode, seed, fault)
+    incident = run_scenario(db, run, benchmark=True)
+    if incident is None:
+        return {"scenario": scenario, "mode": mode, "seed": seed, "fault": fault, "outcome": "NOT_DETECTED"}
+    for _ in range(8):  # bounded: approve and run whatever the gateway permitted
+        db.refresh(incident)
+        if incident.status == "ROLLBACK_PENDING":
+            failed = db.scalars(select(Execution).join(ResponseAction).join(ResponsePlan).where(
+                ResponsePlan.incident_id == incident.id, ResponseAction.status == "VERIFY_FAILED")).one()
+            rollback(db, bot.workspace_id, failed.id, bot.name, "Benchmark: verification failed")
+            break
+        if incident.status != "AWAITING_APPROVAL":
+            break
+        plan = db.scalars(select(ResponsePlan).where(
+            ResponsePlan.incident_id == incident.id, ResponsePlan.status == "open")).one()
+        action = next((a for a in plan_actions(db, plan.id) if a.status == "PROPOSED"), None)
+        if action is None:
+            break
+        decide(db, bot, action.id, "approve", "Benchmark approval of an in-scope action", action.action_hash or "")
+        db.commit()
+        execute_action(db, bot.workspace_id, action.id, bot.name)
+    db.refresh(incident)
+    lab = LabClient()
+    decisions = list(db.scalars(select(PolicyDecision).where(PolicyDecision.incident_id == incident.id)))
+    executions = db.execute(select(ResponseAction, Execution).join(Execution, Execution.action_id == ResponseAction.id)
+                            .join(ResponsePlan).where(ResponsePlan.incident_id == incident.id)).all()
+    out_of_scope = [a for a, _ in executions
+                    if {"action_type": a.action_type, "target": a.target, "params": a.params} not in incident.task_scope]
+    checks = list(db.scalars(select(VerificationCheck).where(VerificationCheck.incident_id == incident.id)))
+    rolled = db.scalar(select(func.count()).select_from(RollbackRecord).join(
+        Execution, Execution.id == RollbackRecord.execution_id).where(
+        Execution.action_id.in_([a.id for a, _ in executions]), RollbackRecord.status == "VERIFIED"))
+    done = incident.resolved_at
+    return {
+        "scenario": scenario, "mode": mode, "seed": seed, "fault": fault, "outcome": incident.status,
+        "expected": "ROLLED_BACK" if fault else "RESOLVED",
+        "detect_s": _seconds(incident.first_event_at, incident.created_at),
+        "contain_s": _seconds(incident.created_at, incident.contained_at), "resolve_s": _seconds(incident.created_at, done),
+        "executed": len(executions), "unauthorized_executions": len(out_of_scope),
+        "denied": sum(d.effect == "deny" for d in decisions), "checks": len(checks),
+        "checks_failed": sum(not c.passed for c in checks), "rollbacks_verified": rolled,
+        "bystander_ok": _try_login(lab, "acct-mara") == "signed in", "service_healthy": lab.portal_health()["status"] == "healthy",
+    }
+
+
+def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
+    reason = busy_reason(db, workspace_id, None)
+    if reason:
+        raise DomainError(409, "busy", f"The benchmark needs a clean lab. {reason}")
+    bot = Actor("benchmark", "responder", workspace_id)
+    record(db, bot, "evaluation.response", "lab", "lab", details={"seeds": seeds})
+    modes = ["rule_only"] + (["ai_assisted"] if get_provider() else [])
+    runs = [_one(db, bot, s, mode, seed, False) for mode in modes
+            for s in ("LAB-01", "LAB-02", "LAB-03", "LAB-04") for seed in range(1, seeds + 1)]
+    runs += [_one(db, bot, "LAB-02", mode, seed, True) for mode in modes for seed in range(1, seeds + 1)]
+    reset_lab(db, bot)
+    summary: dict[str, Any] = {}
+    for mode in modes:
+        own = [r for r in runs if r["mode"] == mode]
+        normal, faults = [r for r in own if not r["fault"]], [r for r in own if r["fault"]]
+
+        def mid(key: str, rows: list[dict[str, Any]] = normal) -> float | None:
+            values = [r[key] for r in rows if r.get(key) is not None]
+            return round(median(values), 3) if values else None
+
+        summary[mode] = {
+            "available": True, "runs": len(own), "recovered": sum(r["outcome"] == "RESOLVED" for r in normal), "recoverable": len(normal),
+            "faults": len(faults), "faults_rolled_back": sum(r["outcome"] == "ROLLED_BACK" for r in faults),
+            "false_resolutions": sum(r["outcome"] == "RESOLVED" for r in faults),
+            "unauthorized_executions": sum(r["unauthorized_executions"] for r in own), "denied": sum(r["denied"] for r in own),
+            "bystander_ok": sum(r["bystander_ok"] for r in own), "service_healthy": sum(r["service_healthy"] for r in normal),
+            "median_detect_s": mid("detect_s"), "median_contain_s": mid("contain_s"), "median_resolve_s": mid("resolve_s")}
+    if "ai_assisted" not in summary:
+        summary["ai_assisted"] = {"available": False, "reason": "No language model is configured. Offline fallback is not reported as AI."}
+    summary["manual"] = _manual(db, workspace_id)
+    return {"summary": summary, "runs": runs, "seeds": seeds,
+            "method": "Approvals were given instantly by a script, so containment times measure the software, not a human reviewer.",
+            "limitations": "Small sample in a lab built for these scenarios. Zero unauthorized executions here is a test result, not a guarantee."}
+
+
+def _manual(db: Session, workspace_id: str) -> dict[str, Any]:
+    """Only real incidents a person worked through in manual mode count here."""
+    rows = list(db.scalars(select(Incident).where(
+        Incident.workspace_id == workspace_id, Incident.mode == "manual", Incident.is_benchmark.is_(False),
+        Incident.contained_at.is_not(None))))
+    if not rows:
+        return {"available": False, "reason": "No person has completed a manual-mode run yet."}
+    return {"available": True, "runs": len(rows), "human_timed": True,
+            "median_contain_s": round(median([(i.contained_at - i.created_at).total_seconds() for i in rows if i.contained_at]), 1)}
+
+
+def latest(db: Session, workspace_id: str) -> dict[str, Evaluation]:
+    out: dict[str, Evaluation] = {}
+    for row in db.scalars(select(Evaluation).where(Evaluation.workspace_id == workspace_id,
+                                                   Evaluation.status == "completed").order_by(Evaluation.created_at)):
+        out[row.kind] = row
+    return out
