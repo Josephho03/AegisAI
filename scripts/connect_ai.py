@@ -64,7 +64,7 @@ def main() -> None:
     except (OSError, ValueError, StopIteration):
         sys.exit("Ollama is not running. Install it from https://ollama.com/download, open it, then run this again.")
     if not {args.model, f"{args.model}:latest"} & set(names):
-        print(f"Downloading {args.model}. This happens once and can take a while.")
+        print(f"Downloading {args.model}. This happens once and can take a while. The default model needs about 4 GB of free memory.")
         shown = -1
         try:
             for step in ask(args.url, "/api/pull", {"model": args.model}):

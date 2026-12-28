@@ -185,7 +185,7 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 
 It runs fully offline by default. There are two ways to add a language model:
 
-**Free, on your own computer.** Install [Ollama](https://ollama.com/download), open it, then run these. The first command downloads Qwen3 4B (about 2.5 GB), asks it a test question, tells you how fast your computer is and turns it on:
+**Free, on your own computer.** Install [Ollama](https://ollama.com/download), open it, then run these. The first command downloads Qwen3 4B (about 2.5 GB), asks it a test question, tells you how fast your computer is and turns it on. The model needs about 4 GB of free memory while it runs:
 
 ```bash
 python3 scripts/connect_ai.py
