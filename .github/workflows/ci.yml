@@ -19,6 +19,51 @@ jobs:
       - run: uv run mypy app
       - run: uv run pytest -q
         env: { AEGIS_TEST_DATABASE_URL: "postgresql+psycopg://aegis:aegis@127.0.0.1:5432/aegis_test" }
+  # The sensor on real Windows, Mac and Linux machines, against a real AegisAI on the same machine.
+  sensor:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, macos-latest, ubuntu-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults: { run: { shell: bash } }
+    env:
+      PYTHONUTF8: "1"
+      AEGIS_DATABASE_URL: postgresql+psycopg://aegis:aegis@127.0.0.1:5432/aegis
+      AEGIS_DEMO_MODE: "true"
+      AEGIS_DEMO_PASSWORD: ci-only-password
+      AEGIS_LAB_READ_TOKEN: ci-read
+      LAB_READ_TOKEN: ci-read
+      LAB_EXECUTE_TOKEN: ci-exec
+      LAB_SCENARIO_TOKEN: ci-scen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Start a database
+        run: |
+          case "$RUNNER_OS" in
+            Windows) powershell -Command "Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service"; PSQL="$PGBIN/psql -h 127.0.0.1 -U postgres"; export PGPASSWORD=root ;;
+            macOS) brew install postgresql@16 >/dev/null; brew services start postgresql@16; sleep 5; PSQL="$(brew --prefix postgresql@16)/bin/psql -d postgres" ;;
+            Linux) sudo systemctl start postgresql; PSQL="sudo -u postgres psql" ;;
+          esac
+          $PSQL -c "CREATE ROLE aegis LOGIN PASSWORD 'aegis'" -c "CREATE DATABASE aegis OWNER aegis"
+      - name: Fail to sign in twelve times, for real
+        run: bash scripts/ci_failed_signins.sh
+      - name: Start AegisAI and check the sensor
+        working-directory: backend
+        run: |
+          export LAB_DATA_DIR="$RUNNER_TEMP/lab" AEGIS_LAB_URL=http://127.0.0.1:9000; mkdir -p "$LAB_DATA_DIR"
+          uv sync --frozen
+          (cd ../lab && uv run --project ../backend uvicorn service.main:app_from_env --factory --port 9000 > "$RUNNER_TEMP/lab.log" 2>&1 &)
+          sleep 8
+          uv run alembic upgrade head
+          export AEGIS_LAB_EXECUTE_TOKEN=ci-exec AEGIS_LAB_SCENARIO_TOKEN=ci-scen
+          uv run python -m app.seed
+          (uv run python -m app.jobs.worker > "$RUNNER_TEMP/worker.log" 2>&1 &)
+          (env -u AEGIS_LAB_EXECUTE_TOKEN -u AEGIS_LAB_SCENARIO_TOKEN uv run uvicorn app.main:app --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &)
+          for i in $(seq 40); do curl -fs http://127.0.0.1:8000/api/health && break; sleep 2; done
+          SUDO=""; [ "$RUNNER_OS" = Windows ] || SUDO="sudo env PATH=$PATH"
+          $SUDO "$(uv python find)" ../scripts/check_sensor.py --server http://127.0.0.1:8000 --password ci-only-password --expect-signins 12
+      - if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/*.log
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
