@@ -22,16 +22,27 @@ const has = (value: unknown, q: string) => String(value ?? "").toLowerCase().inc
 const canon = (v: unknown) => JSON.stringify(v, (_, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const same = (a: Json, b: Json) => canon(a) === canon(b);
 
+/** Puts the pieces that were stored once back where they belong. A piece always comes before what uses it. */
+export function unfold(tape: Tape): Tape {
+  const whole = (v: unknown): unknown => {
+    if (!v || typeof v !== "object") return v;
+    if (Array.isArray(v)) return v.map(whole);
+    return "$" in v ? tape.blobs[v.$ as number] : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, whole(x)]));
+  };
+  tape.blobs.forEach((b, i) => { tape.blobs[i] = whole(b); });
+  return tape;
+}
+
 export class Recording {
   private tapes: Record<string, Tape> = {};
   constructor(private open: (name: string) => Promise<Tape>, public place: Place = START, private moved: (p: Place) => void = () => {}) {}
 
   async ready() {
-    this.tapes.base ??= await this.open("base");
+    this.tapes.base ??= unfold(await this.open("base"));
     if (this.place.run) await this.load(this.place.run);
     if (!this.place.lab) await this.load("live");
   }
-  private async load(name: string) { return (this.tapes[name] ??= await this.open(name)); }
+  private async load(name: string) { return (this.tapes[name] ??= unfold(await this.open(name))); }
   private move(to: Partial<Place>) { this.place = { ...this.place, ...to }; this.moved(this.place); }
   private get tape() { return this.tapes[this.place.lab ? this.place.run || "base" : "live"]!; }
   private get node() { return this.tape.nodes[this.place.lab ? this.place.node : this.place.live]!; }

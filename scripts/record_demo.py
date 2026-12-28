@@ -1,7 +1,7 @@
 """Records the real system for the online demo.
 
-    cd backend && uv run python ../scripts/record_demo.py prepare   # launches every attack; needs Ollama, takes a while
-    cd backend && uv run python ../scripts/record_demo.py crawl     # saves the answers; repeat it after a change to the API
+    cd backend && uv run --with time-machine python ../scripts/record_demo.py prepare   # launches every attack; needs Ollama, takes a while
+    cd backend && uv run --with time-machine python ../scripts/record_demo.py crawl     # saves the answers; repeat it after a change to the API
 
 One step also works alone, such as `prepare LAB-02` or `crawl base LAB-02`. Give two crawls that run at once different DEMO_SLOTs.
 
@@ -38,8 +38,10 @@ os.environ.update({
 sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "lab")]
 
 import psycopg  # noqa: E402
+import time_machine  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import func, select  # noqa: E402
 
 import app.lab_client as lab_client  # noqa: E402
 from alembic import command  # noqa: E402
@@ -49,7 +51,7 @@ from app.config import get_settings  # noqa: E402
 from app.db import engine, session_factory  # noqa: E402
 from app.jobs.worker import run_once  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Evaluation  # noqa: E402
+from app.models import ActivityEvent, Evaluation  # noqa: E402
 from app.seed import seed  # noqa: E402
 from app.util import utcnow  # noqa: E402
 from service.main import create_app as create_lab  # noqa: E402
@@ -74,9 +76,15 @@ def _admin(sql: str) -> None:
 
 
 def _copy(source: str, target: str) -> None:
-    engine().dispose()
-    _admin(f'DROP DATABASE IF EXISTS "aegis_demo_{target}"')
-    _admin(f'CREATE DATABASE "aegis_demo_{target}"' + (f' TEMPLATE "aegis_demo_{source}"' if source else ""))
+    for attempt in range(40):  # a sensor that is reporting at this moment holds the source for an instant
+        engine().dispose()
+        try:
+            _admin(f'DROP DATABASE IF EXISTS "aegis_demo_{target}"')
+            return _admin(f'CREATE DATABASE "aegis_demo_{target}"' + (f' TEMPLATE "aegis_demo_{source}"' if source else ""))
+        except psycopg.errors.ObjectInUse:
+            if attempt == 39:
+                raise
+            time.sleep(0.25)
 
 
 def _lab() -> None:
@@ -101,6 +109,21 @@ def acting_as(worker: bool) -> None:
     """Everything runs in one process here. As in the Docker setup, only the worker holds the keys that change the lab."""
     for scope in ("execute", "scenario"):
         setattr(get_settings(), f"lab_{scope}_token", TOKENS[scope] if worker else "")
+
+
+CLOCK: Any = None
+
+
+def resume(name: str) -> None:
+    """Loads a saved state and goes on from the moment it was saved. Without that, every plan in it would have expired after 30 minutes."""
+    global CLOCK
+    if CLOCK:
+        CLOCK.stop()
+    load(name)
+    with session_factory()() as db:
+        last = db.scalar(select(func.max(ActivityEvent.at)))
+    CLOCK = time_machine.travel(last, tick=True)
+    CLOCK.start()
 
 
 class Api:
@@ -337,6 +360,9 @@ def answers(api: Api, lab: bool) -> dict[str, Any]:
     return out
 
 
+AGAIN = {"ROLLED_BACK": "reopen", "REOPENED": "investigate"}  # the way back to a new plan after a rollback
+
+
 def moves(got: dict[str, Any]) -> dict[str, tuple[str, dict[str, Any]]]:
     """What a visitor may do next, keyed by the request that the page sends for it."""
     out: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -352,8 +378,8 @@ def moves(got: dict[str, Any]) -> dict[str, tuple[str, dict[str, Any]]]:
         for a in plan["actions"]:
             if i["status"] == "ROLLBACK_PENDING" and a["status"] == "VERIFY_FAILED":
                 out[f"/executions/{a['execution']['id']}/rollback"] = ("rollback", a["execution"])
-        if i["status"] in ("ROLLED_BACK", "INVESTIGATING", "REOPENED"):
-            out[f"/incidents/{i['id']}/plans"] = ("plan", i)
+        if i["status"] in AGAIN:
+            out[f"/incidents/{i['id']}/{AGAIN[i['status']]}"] = (AGAIN[i["status"]], i)
     return out
 
 
@@ -364,7 +390,7 @@ def go(api: Api, kind: str, thing: dict[str, Any]) -> None:
         api.post(f"/executions/{thing['id']}/rollback", {"reason": REASON})
         drain()
     else:
-        api.post(f"/incidents/{thing['id']}/plans", {"source": "runbook"})
+        api.post(f"/incidents/{thing['id']}/{kind}", {"reason": "The first repair did not hold"} if kind == "reopen" else None)
         drain()
 
 
@@ -375,22 +401,33 @@ def state_of(got: dict[str, Any]) -> str:
 
 
 class Tape:
-    """Answers are stored once each; a node lists which answer belongs to which request."""
+    """Every larger piece is stored once, and {"$": n} points to it. Pieces come before what uses them. A node lists which answer belongs to which request."""
 
     def __init__(self, base: dict[str, Any] | None = None) -> None:
         self.base, self.blobs, self.index = base or {}, [], {}
         self.nodes: list[dict[str, Any]] = []
+
+    def put(self, value: Any) -> int:
+        if isinstance(value, dict) and set(value) == {"$"}:
+            return int(value["$"])
+        text = json.dumps(value, sort_keys=True)
+        if text not in self.index:
+            self.index[text] = len(self.blobs)
+            self.blobs.append(value)
+        return self.index[text]
+
+    def fold(self, value: Any) -> Any:
+        if not isinstance(value, dict | list):
+            return value
+        small = {k: self.fold(v) for k, v in value.items()} if isinstance(value, dict) else [self.fold(v) for v in value]
+        return small if len(json.dumps(small)) < 60 else {"$": self.put(small)}
 
     def add(self, got: dict[str, Any]) -> int:
         node: dict[str, Any] = {"at": utcnow().isoformat(), "answers": {}, "moves": {}}
         for path, value in got.items():
             if path in self.base and self.base[path] == value:
                 continue  # unchanged since the base recording
-            text = json.dumps(value, sort_keys=True)
-            if text not in self.index:
-                self.index[text] = len(self.blobs)
-                self.blobs.append(value)
-            node["answers"][path] = self.index[text]
+            node["answers"][path] = self.put(self.fold(value))
         self.nodes.append(node)
         return len(self.nodes) - 1
 
@@ -398,7 +435,7 @@ class Tape:
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / f"{name}.json"
         path.write_text(json.dumps({**extra, "nodes": self.nodes, "posts": posts, "blobs": self.blobs}, separators=(",", ":")) + "\n")
-        print(f"  {name}: {len(self.nodes)} states, {len(self.blobs)} answers, {path.stat().st_size / 1e6:.2f} MB", flush=True)
+        print(f"  {name}: {len(self.nodes)} states, {len(self.blobs)} pieces, {path.stat().st_size / 1e6:.2f} MB", flush=True)
 
 
 def same_search(api: Api) -> list[dict[str, Any]]:
@@ -437,7 +474,7 @@ def tested(api: Api, posts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def crawl_base() -> None:
-    load("base")
+    resume("base")
     api, tape = Api(), Tape()
     base = answers(api, True)
     tape.add(base)
@@ -449,7 +486,7 @@ def crawl_base() -> None:
 
 def crawl_launch(name: str) -> None:
     """Walks through every order in which a visitor can approve the repairs."""
-    load(name)
+    resume(name)
     api, tape = Api(), Tape(json.loads((WORK / "base-answers.json").read_text()))
     seen: dict[str, int] = {}
     got = answers(api, True)
@@ -459,7 +496,7 @@ def crawl_launch(name: str) -> None:
     while queue:
         at, here = queue.pop(0)
         for request, (kind, thing) in moves(here).items():
-            load(f"{name}-step-{at}")
+            resume(f"{name}-step-{at}")
             api = Api()
             go(api, kind, thing)
             got = answers(api, True)
@@ -479,7 +516,7 @@ def crawl_launch(name: str) -> None:
 def crawl_live() -> None:
     tape = Tape()
     for name in ("live-changed", "live-repaired"):
-        load(name)
+        resume(name)
         got = answers(Api(), False)
         tape.add(got)
         if name == "live-changed":

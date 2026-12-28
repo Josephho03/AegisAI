@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { Recording, START, type Tape } from "../demo/server";
+import { Recording, START, type Tape, unfold } from "../demo/server";
 import { search } from "../demo/search";
 import type { Ev, Incident, IncidentRow, LabRunDetail, Scenarios } from "../src/api/types";
 
@@ -49,7 +49,9 @@ test("a failed repair is rolled back and can be made again", async () => {
   const failed = get<Incident>(r, `/incidents/${first!.id}`);
   expect(failed.status).toBe("ROLLBACK_PENDING");
   expect((await r.send(`/executions/${failed.plans[0]!.actions[0]!.execution!.id}/rollback`, {})).status).toBe(200);
-  expect((await r.send(`/incidents/${first!.id}/plans`, { source: "runbook" })).status).toBe(200);
+  expect(get<Incident>(r, `/incidents/${first!.id}`).status).toBe("ROLLED_BACK");
+  expect((await r.send(`/incidents/${first!.id}/reopen`, { reason: "Try again" })).status).toBe(200);
+  expect((await r.send(`/incidents/${first!.id}/investigate`, {})).status).toBe(200);
   await finish(r, false);
   expect(get<Incident>(r, `/incidents/${first!.id}`).status).toBe("RESOLVED");
 });
@@ -62,7 +64,7 @@ test("a real computer's file is put back", async () => {
 });
 
 test("the search in the browser gives the real server's answers", () => {
-  const base = tape("base") as Tape & { searches: { q: string; total: number; ids: string[]; facets: Record<string, { value: string; count: number }[]>; events: number; signals: number }[] };
+  const base = unfold(tape("base")) as Tape & { searches: { q: string; total: number; ids: string[]; facets: Record<string, { value: string; count: number }[]>; events: number; signals: number }[] };
   const answer = (key: string) => base.blobs[base.nodes[0]!.answers[key]!], { events, names } = answer("/hunt") as { events: Ev[]; names: Record<string, string> };
   const fields = Object.keys((answer("/hunt/fields") as { fields: object }).fields);
   expect(base.searches.length).toBeGreaterThan(10);

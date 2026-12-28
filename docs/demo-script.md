@@ -15,6 +15,9 @@ Before you start: start the app, connect your own computer with a test folder un
 | 3:10 | **My systems**: change a watched file in an editor, open the incident, restore it | "Same gate, same proof, but this is my actual laptop." |
 | 3:25 | Evaluation, Agent safety, then Detection | "22 of 22 hostile proposals denied; schema checks alone would accept 9. The anomaly model finds 90% but about half of its alerts are false, on synthetic data." |
 
+## If Docker is not at hand
+The online demo shows the same pages from a recording. Say that it is a recording: the repairs, checks and AI texts are real, but they happened earlier. Free questions to the AI and "Connect a computer" need the installed version.
+
 ## If you have more time
 - **LAB-05** is a whole intrusion: a guessed password, weakened settings, then an altered payroll file. Drag the scene, scrub the recording, click a target.
 - **Live wall, Real attacks** replays sign-in attempts recorded on real servers. Say that it is a recording and has no accuracy figure.

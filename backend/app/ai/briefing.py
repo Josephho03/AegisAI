@@ -26,12 +26,12 @@ from .providers import ProviderError, provider_for
 class Sentence(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = short(260, description="One plain sentence")
-    facts: list[str] = most(4, description="Ids of the facts it rests on, such as F2")
+    facts: list[str] = most(4, least=1, description="Ids of the facts it rests on, such as F2")
 
 
 class Briefing(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    sentences: list[Sentence] = most(6, description="Three to six sentences, most important first")
+    sentences: list[Sentence] = most(6, least=1, description="Three to six sentences, most important first")
 
 
 SYSTEM = (
@@ -40,7 +40,7 @@ SYSTEM = (
     "plain sentences, the most urgent first. Name the ids of the facts each sentence uses. Repeat numbers exactly as they are "
     "written and do not add, estimate or total anything yourself. Do not say that something is safe or resolved unless a fact says so.")
 _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
-_SOURCE = re.compile(r"\s*[(\[]\s*F\d+(?:\s*(?:,|and|&)?\s*F\d+)*\s*[)\]]")  # "(F2, F5)": a source, not a number in the text
+_SOURCE = re.compile(r"^\s*F\d+\s*:\s*|\s*[(\[]\s*F\d+(?:\s*(?:,|and|&)?\s*F\d+)*\s*[)\]]")  # "F1: ..." or "(F2, F5)": a source, not a number in the text
 
 
 def collect(db: Session, workspace_id: str, hours: int) -> list[dict[str, str]]:
@@ -103,7 +103,7 @@ def write(db: Session, workspace_id: str, lab: bool, hours: int) -> dict[str, An
             kept, dropped = check(out.value.sentences, facts)
             if kept:
                 return {"sentences": kept, "dropped": dropped, "facts": facts, "by": f"{provider.name}/{out.model}", "fallback": False, "note": ""}
-            error = "Every sentence the model wrote failed the check against the facts."
+            error = "Every sentence the model wrote failed the check against the facts." if dropped else "The model wrote nothing."
         except ProviderError as err:
             error = str(err)
     return {"sentences": [{"text": f["text"], "facts": [f["id"]], "incident_id": f["incident_id"]} for f in facts], "dropped": [], "facts": facts,

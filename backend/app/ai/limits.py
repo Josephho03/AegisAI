@@ -10,8 +10,8 @@ from typing import Any
 from pydantic import Field
 
 
-def most(items: int, **field: Any) -> Any:
-    return Field(json_schema_extra={"maxItems": items}, **field)
+def most(items: int, least: int = 0, **field: Any) -> Any:
+    return Field(json_schema_extra={"maxItems": items, **({"minItems": least} if least else {})}, **field)
 
 
 def short(letters: int, **field: Any) -> Any:

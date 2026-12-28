@@ -357,16 +357,22 @@ def test_the_briefing_drops_what_the_facts_do_not_say():
     got = api.post("/briefing").json()
     assert not got["fallback"] and [s["text"] for s in got["sentences"]] == [f"{inc['ref']} is waiting for approval."] and len(got["dropped"]) == 4
     providers.override = Model(Briefing(sentences=[Sentence(text="All is well.", facts=[])]))
-    assert api.post("/briefing").json()["fallback"]
+    failed = api.post("/briefing").json()
+    assert failed["fallback"] and "failed the check" in failed["note"]
+    providers.override = Model(Briefing(sentences=[]))  # a small model did this once: it may not be told as "failed the check"
+    silent = api.post("/briefing").json()
+    assert silent["fallback"] and silent["note"] == "The model wrote nothing."
+    shape = Briefing.model_json_schema()
+    assert shape["properties"]["sentences"]["minItems"] == 1 and shape["$defs"]["Sentence"]["properties"]["facts"]["minItems"] == 1
 
 
 def test_a_source_written_inside_a_sentence_is_not_a_wrong_number():
     """A real model writes "3 events arrived. (F2)". The 2 is a source, so the sentence is true and stays."""
     from app.ai.briefing import Sentence, check
     facts = [{"id": "F1", "text": "3 events arrived.", "incident_id": ""}, {"id": "F25", "text": "INC-0007 is open.", "incident_id": "inc_7"}]
-    kept, dropped = check([Sentence(text="3 events arrived, and INC-0007 is open. (F1, F25)", facts=["F1", "F25"]), Sentence(text="4 events arrived. [F1]", facts=["F1"]),
+    kept, dropped = check([Sentence(text="3 events arrived, and INC-0007 is open. (F1, F25)", facts=["F1", "F25"]), Sentence(text="F1: 3 events arrived.", facts=["F1"]), Sentence(text="4 events arrived. [F1]", facts=["F1"]),
                            Sentence(text="F1 had 25 events.", facts=["F1"])], facts)
-    assert [k["text"] for k in kept] == ["3 events arrived, and INC-0007 is open."]
+    assert [k["text"] for k in kept] == ["3 events arrived, and INC-0007 is open.", "3 events arrived."]
     assert dropped == ["4 events arrived.", "F1 had 25 events."]
 
 

@@ -35,8 +35,9 @@ Last checked: 28 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend and lab tests | 221 passed |
-| Frontend tests, ESLint, TypeScript | 29 passed, clean |
+| Backend and lab tests | 223 passed |
+| Frontend tests, ESLint, TypeScript | 41 passed, clean. 10 of them play the recordings of the online demo, and one compares its search with the server's answers |
+| Online demo in a real browser, from its static files | All five attacks, the failed-repair drill and a file on a real Linux computer played to the end with no open incident left; 19 pages opened without errors, with no sideways scrolling at phone width |
 | ruff, mypy | Clean |
 | Browser tests against two separate Docker installs, on GitHub | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
 | **Sensor on real Windows, Mac and Linux machines, on GitHub** | All 7 checks passed on each: a changed and a deleted file caught, approved, put back and verified; real failed sign-ins, accounts, open ports and startup items read |

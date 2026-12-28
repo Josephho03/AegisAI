@@ -141,6 +141,17 @@ def approve_action(pc, incident):
 
 # ---- files ----------------------------------------------------------------------------------------
 
+def test_every_page_about_a_real_computer_opens_after_its_files_are_approved(pc):
+    """The asset page looked for the computer's approved files in the lab and failed."""
+    incident = changed(pc)
+    asset = incident["asset_ids"][0]
+    page = pc.api.get(f"/assets/{asset}")
+    assert page.status_code == 200 and page.json()["health"] == "degraded" and not page.json()["lab_error"]
+    for path in ("/systems", "/overview", "/wall", "/relationships", "/coverage", "/response/actions", f"/computers/{pc.id}/files", f"/incidents/{incident['id']}/report",
+                 f"/incidents/{incident['id']}/evidence", f"/relationships?incident_id={incident['id']}"):
+        assert pc.api.get(path).status_code == 200, path
+
+
 def test_a_changed_file_is_restored_on_disk_and_proven(pc):
     incident = changed(pc)
     assert incident["status"] == "AWAITING_APPROVAL" and incident["source_type"] == "observed_host"

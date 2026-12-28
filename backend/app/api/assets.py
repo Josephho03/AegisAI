@@ -80,9 +80,10 @@ def get_asset(asset_id: str, who: Reader, db: Db) -> dict[str, Any]:
     people = db.scalars(select(Identity).where(Identity.workspace_id == who.workspace_id)) if asset.id == "asset-identity" else \
         db.scalars(select(Identity).where(Identity.id.in_(seen)))
     names, live = asset_names(db, who.workspace_id), []
-    baselines = list(db.scalars(select(Baseline).where(Baseline.asset_id == asset.id)))
+    # Only the lab keeps its files here. A real computer has its own list under /computers/{id}/files.
+    baselines = list(db.scalars(select(Baseline).where(Baseline.asset_id == asset.id))) if asset.fixture_ids else []
     try:
-        files = LabClient().state()["files"] if asset.fixture_ids else {}
+        files = LabClient().state()["files"] if baselines else {}
         live = [{"fixture_id": b.fixture_id, "file": b.details["file"], "baseline_id": b.id, "version": b.version,
                  "approved_hash": b.content_hash, "live_hash": files[b.fixture_id]["hash"],
                  "matches": files[b.fixture_id]["hash"] == b.content_hash, "approved_by": b.approved_by} for b in baselines]
