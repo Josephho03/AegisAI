@@ -37,7 +37,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 MAX_FILES = 2000
 MAX_COPY = 5 * 1024 * 1024  # larger files are watched, but no copy is kept, so they cannot be restored
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv"}
@@ -381,8 +381,10 @@ class Vault:
 
 
 class Watcher:
-    def __init__(self, folders: list[Path], vault: Vault):
+    def __init__(self, folders: list[Path], vault: Vault, access: dict | None = None):
         self.folders, self.vault = folders, vault
+        # Who could read each file when it was last seen: permission bits, owner, group. Stays on this computer.
+        self.access = {} if access is None else access
         self.known: dict[str, dict] = {}
         self.cache: dict[str, tuple] = {}
         self.truncated = False
@@ -404,6 +406,7 @@ class Watcher:
                         if path.is_symlink() or not path.is_file():
                             continue
                         st = path.stat()
+                        self.access[str(path)] = [st.st_mode & 0o777, st.st_uid, st.st_gid]
                         stamp = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino)
                         old = self.cache.get(str(path))
                         if old and old[0] == stamp:
@@ -474,7 +477,7 @@ class Tasks:
             raise OSError("The current file could not be saved first, so nothing was changed.")
         self.state.setdefault("snapshots", {})[p["snapshot_id"]] = {"path": str(path), "sha256": before}
         self.save()  # the way back is on disk before anything changes
-        self._write(path, source)
+        self._write(path, source, self.watcher.access.get(str(path)))
         return {"before": before, "after": hash_file(path)}
 
     def _rollback(self, p: dict) -> dict:
@@ -488,12 +491,15 @@ class Tasks:
                 raise OSError("The current file could not be saved first, so nothing was changed.")
             path.unlink(missing_ok=True)
         else:
-            self._write(path, self.vault.path(snap["sha256"]))
+            self._write(path, self.vault.path(snap["sha256"]), self.watcher.access.get(str(path)))
         return {"before": before, "after": hash_file(path) if path.exists() else None}
 
     @staticmethod
-    def _write(path: Path, source: Path) -> None:
-        """Write next to the file, then swap it in, so a crash never leaves half a file."""
+    def _write(path: Path, source: Path, access: list | None = None) -> None:
+        """Write next to the file, then swap it in, so a crash never leaves half a file.
+
+        A deleted file comes back with the permissions it had. If those are unknown, only its owner can read it.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".aegis-")
         try:
@@ -506,8 +512,11 @@ class Tasks:
                 if hasattr(os, "chown"):
                     with contextlib.suppress(PermissionError):
                         os.chown(tmp, path.stat().st_uid, path.stat().st_gid)
-            else:
-                os.chmod(tmp, 0o644)
+            elif access:
+                if hasattr(os, "chown"):
+                    with contextlib.suppress(PermissionError):
+                        os.chown(tmp, access[1], access[2])
+                os.chmod(tmp, access[0] & 0o777)
             os.replace(tmp, path)
         finally:
             with contextlib.suppress(FileNotFoundError):
@@ -643,7 +652,7 @@ def main() -> None:
     save()
 
     vault = Vault(home / "copies")
-    watcher = Watcher(folders, vault)
+    watcher = Watcher(folders, vault, state.setdefault("access", {}))
     signins = SignIns(args.log_file, since)
     tasks = Tasks(watcher, vault, state, save, args.allow_restore)
     stop = threading.Event()

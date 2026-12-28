@@ -57,7 +57,7 @@ _WORDS: list[tuple[str, str]] = [
 ]
 _OUTCOMES = [(r"fail|wrong|bad password|unsuccessful|guess|brute", "outcome:failure"), (r"denied|refused|blocked", "outcome:denied"),
              (r"success|worked|succeeded|got in", "outcome:success")]
-_SPAN = re.compile(r"(?:last|past|previous)\s+(\d+)?\s*(minute|hour|day|week|month)s?")
+_SPAN = re.compile(r"(?:last|past|previous)\s+(?:(\d{1,4})\s*)?(minute|hour|day|week|month)s?")
 _HOURS = {"minute": 1 / 60, "hour": 1, "day": 24, "week": 168, "month": 720}
 _IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){1,3}(?:\.\*)?\b|\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7}\b", re.I)
 
@@ -131,10 +131,10 @@ def draft_rule(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict
     if not query:
         raise DomainError(422, "not_understood", "I could not find anything to count in that. Try: more than 5 failed sign-ins from one address in 10 minutes.")
     low = sentence.lower()
-    count = re.search(r"(?:more than|over|above)\s+(\d+)", low)
-    least = re.search(r"(?:at least\s+)?(\d+)(?:\s+or more|\s*\+|\s+times)?\s+(?!minute|hour|day|min\b)[a-z]", low)
+    count = re.search(r"(?:more than|over|above)\s+(\d{1,4})\b", low)
+    least = re.search(r"(?<!\d)(\d{1,4})(?:\s+or more|\s*\+|\s+times)?\s+(?!minute|hour|day|min\b)[a-z]", low)
     threshold = int(count[1]) + 1 if count else int(least[1]) if least else 5 if "many" in low or "repeated" in low else 1
-    span = re.search(r"(\d+)\s*(minute|min|hour|day)", low)
+    span = re.search(r"(?<!\d)(\d{1,4})\s*(minute|min|hour|day)", low)
     minutes = int(span[1]) * {"minute": 1, "min": 1, "hour": 60, "day": 1440}[span[2]] if span else 60 if "hour" in low else 1440 if "day" in low else 10
     group = "ip" if re.search(r"address|\bip\b|source", low) else "account" if re.search(r"account|user|person|someone", low) else "asset" if re.search(r"computer|system|server", low) else "none"
     technique = "T1110" if "type:auth" in query and "failure" in query else "T1565.001" if "integrity" in query else "T1213" if "file_access" in query else None

@@ -39,7 +39,7 @@ def main() -> None:
     if url.scheme != "https" or any(c.isspace() or c in "\"'$`\\" for c in address):
         sys.exit("The address must start with https:// and have no spaces or quotes. Nothing was changed.")
     if host not in HOSTS and not host.endswith((".discord.com", ".slack.com")):
-        print(f"Note: {host} is not Discord or Slack. AegisAI will send it plain JSON.")
+        print("Note: this is not a Discord or Slack address, so AegisAI will send it plain JSON.")
     put({"AEGIS_ALERT_WEBHOOK_URL": address, "AEGIS_ALERT_LAB": "true" if args.lab else "false"})
     print("Saved in .env. Now run: docker compose up -d\nThen sign in as admin@aegis.local, open Settings and press Send test.")
 

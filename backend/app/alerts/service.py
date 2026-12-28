@@ -49,9 +49,9 @@ def consider(db: Session, incident: Incident, lab: bool) -> None:
 
 
 def _body(host: str, text: str, detail: dict[str, Any]) -> dict[str, Any]:
-    if host.endswith(("discord.com", "discordapp.com")):
+    if f".{host}".endswith((".discord.com", ".discordapp.com")):
         return {"content": text[:1900], "allowed_mentions": {"parse": []}}
-    if host.endswith("slack.com"):
+    if f".{host}".endswith(".slack.com"):
         return {"text": text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}
     return {"text": text, "incident": detail}
 

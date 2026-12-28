@@ -21,7 +21,7 @@ from ..util import DomainError
 
 MAX_LENGTH = 400
 MAX_TERMS = 12
-_TERM = re.compile(r'(?P<no>-)?(?:(?P<field>[a-z_]+):)?(?:"(?P<quoted>[^"]*)"|(?P<plain>\S+))')
+_TERM = re.compile(r'(?P<no>-)?(?:(?P<field>[a-z_]{1,20}):)?(?:"(?P<quoted>[^"]*)"|(?P<plain>\S+))')
 FIELDS: dict[str, str] = {
     "type": "kind of event: auth, file_access, integrity, acl_change, artifact, posture or inventory",
     "action": "what was done: login, read, write, modified, deleted, account_added",
@@ -49,7 +49,7 @@ def parse(text: str) -> list[Term]:
         value = hit["quoted"] if hit["quoted"] is not None else hit["plain"]
         if field and field not in FIELDS:
             raise DomainError(422, "bad_query", f"'{field}:' is not a field. Use one of: {', '.join(FIELDS)}.")
-        if not field and hit["plain"] and re.fullmatch(r"[a-z_]+:", value):  # "type:" with nothing after it
+        if not field and hit["plain"] and re.fullmatch(r"[a-z_]{1,20}:", value):  # "type:" with nothing after it
             field, value = value[:-1], ""
         if value.strip("* ") == "" and value != "*":
             raise DomainError(422, "bad_query", f"Write a value after '{field}:'." if field else "Write something to search for.")

@@ -201,8 +201,8 @@ def test_a_file_that_changes_back_is_not_called_resolved_and_can_be_rolled_back(
     incident = changed(pc)
     original = pc.tasks._write
 
-    def sabotage(path, source):
-        original(path, source)
+    def sabotage(path, source, access=None):
+        original(path, source, access)
         if path.read_text() == "safe=1":
             path.write_text("still hacked")
     monkeypatch.setattr(pc.tasks, "_write", sabotage)
@@ -260,6 +260,24 @@ def test_a_deleted_file_comes_back_and_many_changes_are_critical(pc):
         for _ in range(12):
             approve_action(pc, pc.incident())
     assert pc.incident()["status"] == "RESOLVED" and (pc.folder / "7.doc").read_text() == "7"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no permission bits")
+@pytest.mark.parametrize("remembered", [True, False])
+def test_a_private_file_does_not_come_back_readable_by_everyone(pc, remembered):
+    key = pc.folder / "server.key"
+    key.write_text("private")
+    key.chmod(0o640)
+    pc.report()
+    pc.approve_all()
+    key.unlink()
+    pc.report()
+    drain()
+    if not remembered:
+        pc.watcher.access.clear()
+    with pc:
+        approve_action(pc, pc.incident())
+    assert key.read_text() == "private" and key.stat().st_mode & 0o777 == (0o640 if remembered else 0o600)
 
 
 def test_deletions_while_the_sensor_was_off_are_found_at_start(pc):

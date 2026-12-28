@@ -8,8 +8,14 @@ if [ "$RUNNER_OS" = Windows ]; then
   powershell -Command "(Get-WinEvent -FilterHashtable @{LogName='Security';Id=4625} -MaxEvents 50 -ErrorAction SilentlyContinue | Measure-Object).Count"
   exit 0
 fi
+PORT=22
 if [ "$RUNNER_OS" = macOS ]; then
-  sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
+  # Remote Login cannot be switched on from a script here, so the Mac's own SSH server is started directly.
+  PORT=2222
+  sudo ssh-keygen -A >/dev/null
+  OPTIONS=(-p $PORT -o PasswordAuthentication=yes -o KbdInteractiveAuthentication=yes -o MaxStartups=50)
+  sudo /usr/sbin/sshd "${OPTIONS[@]}" -o PerSourcePenalties=no || sudo /usr/sbin/sshd "${OPTIONS[@]}"
+  sleep 2
 else
   echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-aegis-test.conf >/dev/null  # these machines accept keys only
   sudo systemctl restart ssh || { sudo apt-get install -y -qq openssh-server >/dev/null && sudo systemctl start ssh; }
@@ -22,14 +28,14 @@ if [ "$RUNNER_OS" = Linux ]; then
 fi
 printf '#!/bin/sh\necho wrong-password\n' > "$RUNNER_TEMP/ask"; chmod +x "$RUNNER_TEMP/ask"
 export SSH_ASKPASS="$RUNNER_TEMP/ask" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
-for i in $(seq 12); do
-  # perl: macOS has no "timeout" command
-  perl -e 'alarm 20; exec @ARGV' ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 \
-      -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o ConnectTimeout=5 aegis-nobody@127.0.0.1 true 2>&1 | tail -1
-done
+try() {  # perl: macOS has no "timeout" command
+  perl -e 'alarm 45; exec @ARGV' ssh "$@" -n -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 \
+      -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o ConnectTimeout=10 aegis-nobody@127.0.0.1 true 2>&1
+}
+for i in $(seq 12); do try | tail -1 & [ $((i % 4)) = 0 ] && wait; done
+wait
 if [ "$RUNNER_OS" = macOS ]; then
-  perl -e 'alarm 20; exec @ARGV' ssh -v -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 -o PubkeyAuthentication=no aegis-nobody@127.0.0.1 true 2>&1 | tail -25
-  sudo launchctl print system/com.openssh.sshd 2>&1 | head -20; sudo lsof -nP -iTCP:22 -sTCP:LISTEN
-  log show --last 8m --style compact --predicate 'process BEGINSWITH "sshd"' 2>&1 | tail -40
+  try -v | tail -15; sudo lsof -nP -iTCP:$PORT -sTCP:LISTEN
+  log show --last 8m --style compact --predicate 'process BEGINSWITH "sshd"' 2>&1 | tail -30
 fi
 exit 0
