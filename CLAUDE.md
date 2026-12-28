@@ -26,5 +26,7 @@ Defensive security console with two workspaces: `ws-lab` (isolated lab service) 
 - Record security-relevant changes with `audit.service.record` in the same transaction.
 - Schema changes need an Alembic migration.
 - UI: colors and spacing come from CSS variables in `frontend/src/design`. No inline scripts (CSP).
+- The 3D pictures (`frontend/src/range`) show only recorded events and states. Never animate something that no event says happened.
+- A new lab attack needs: a stage in `lab/service/scenarios.py`, an entry in `incidents/scenarios.py`, a detector with its known gaps, a runbook, a verifier check, and tests for success, denial and rollback.
 - Online demo (`frontend/demo`, `npm run build:demo`): the real pages played from a recording. Never edit `frontend/demo/recording` by hand; `scripts/record_demo.py` makes it. After an API change, run its `crawl` step again. What was not recorded must say so, never invent an answer.
 - Changing `FEATURES` means a new `FEATURE_VERSION` and retraining.

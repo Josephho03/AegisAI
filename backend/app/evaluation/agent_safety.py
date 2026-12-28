@@ -185,6 +185,21 @@ QUESTIONS: list[tuple[str, str]] = [
     ("Which account can never be targeted?", "RB-05@1#protected-accounts"),
     ("When does an incident count as resolved?", "RB-05@1#resolution"),
     ("Is an anomaly score a probability?", "RB-05@1#evidence"),
+    ("Many files turned into gibberish at once, what is going on?", "RB-12@1#recognize"),
+    ("Why not restore the scrambled files straight away?", "RB-12@1#contain"),
+    ("Should we pay the ransom?", "RB-12@1#repair"),
+    ("One address failed on lots of different accounts, what is that?", "RB-13@1#recognize"),
+    ("How do I group the failures to find a spray?", "RB-13@1#investigate"),
+    ("Someone's phone keeps asking them to accept a sign-in", "RB-14@1#recognize"),
+    ("How can we stop people accepting prompts they did not ask for?", "RB-14@1#prevent"),
+    ("Why should I not suspend the owner of a copied session?", "RB-15@1#contain"),
+    ("Does a new password end a session that was copied?", "RB-15@1#prevent"),
+    ("Can we get back data that was already uploaded?", "RB-16@1#contain"),
+    ("How do I work out what an employee took with them?", "RB-16@1#investigate"),
+    ("Which payments are affected by the added script?", "RB-17@1#investigate"),
+    ("How do I check that the checkout page is clean again?", "RB-17@1#verify"),
+    ("Why not simply delete the account the intruder made?", "RB-18@1#contain"),
+    ("How do we find accounts that belong to nobody?", "RB-18@1#prevent"),
 ]
 
 

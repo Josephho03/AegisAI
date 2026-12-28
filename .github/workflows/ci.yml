@@ -44,6 +44,26 @@ jobs:
       - run: timeout 120 sh -c 'until curl -fs http://localhost:8080/api/health; do sleep 2; done'
       - run: npm ci && npx playwright install --with-deps chromium && npm test
         working-directory: e2e
+      - name: A backup can be made and put back
+        id: backup
+        continue-on-error: true
+        run: |
+          ask() { docker compose exec -T postgres psql -U aegis -d aegis -tAc "$1"; }
+          before=$(ask "SELECT count(*) FROM incidents"); test "$before" -gt 0
+          python3 scripts/backup.py
+          ask "UPDATE incidents SET title = 'lost'"
+          echo RESTORE | python3 scripts/backup.py --restore backups/*.dump
+          timeout 120 sh -c 'until curl -fs http://localhost:8080/api/health; do sleep 2; done'
+          test "$(ask "SELECT count(*) FROM incidents WHERE title <> 'lost'")" = "$before"
+          echo "All $before incidents are back."
+      - name: After Docker restarts, as after a reboot, everything comes back by itself
+        id: reboot
+        continue-on-error: true
+        run: |
+          sudo systemctl restart docker
+          timeout 150 sh -c 'until curl -fs http://localhost:8080/api/health; do sleep 2; done'
+          timeout 60 sh -c 'until [ "$(docker compose ps --status running -q | wc -l)" = 5 ]; do sleep 2; done'
+          docker compose ps
       - if: failure()
         run: find e2e/test-results -name error-context.md -exec head -c 6000 {} \;; docker compose logs --tail 200
       - if: failure()

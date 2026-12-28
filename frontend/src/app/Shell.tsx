@@ -65,7 +65,7 @@ export function Shell() {
       </div>
       <main id="content" className="page" tabIndex={-1} key={pathname}><Outlet /></main>
     </div></div>
-    {finding && <Palette onClose={() => setFinding(false)} commands={[...nav.flatMap((g) => g.items.map(([to, label, icon]) => ({ label, icon, run: () => void go(to) }))), { label: "Play the interactive guide", icon: CircleHelp, run: play }]} />}
+    {finding && <Palette onClose={() => setFinding(false)} commands={[...nav.flatMap((g) => g.items.map(([to, label, icon]) => ({ label, icon, run: () => void go(to) }))), { label: "Play the interactive guide", icon: CircleHelp, run: play }, { label: "Open the user manual", icon: BookOpen, run: () => void window.open(asset("AegisAI-User-Manual.pdf"), "_blank", "noopener") }]} />}
     {help === "guide" && <Guide onClose={closeGuide} />}{help === "tour" && <Tour onClose={endTour} />}
   </GuideContext.Provider>;
 }

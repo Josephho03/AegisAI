@@ -12,7 +12,8 @@ Results go to `ml/results` and to the **Evaluation** page. Every number in the c
 - **Data:** synthetic windows covering 80 simulated days, 12 identities and about 5% abnormal. Ordinary but awkward behavior overlaps with attacks on purpose.
 - **Split:** by day (40 train, 15 validation, 25 test), so no day appears in two sets.
 - **Threshold:** chosen on validation, then frozen. The test set is used once per run.
-- **Compared:** rules, Isolation Forest, both, and two supervised models. Repeated with five data seeds.
+- **Compared:** what opens an incident by itself, all rules, Isolation Forest, both together, and two supervised models. Repeated with five data seeds.
+- **A rule changed after looking.** Half of the rules' alerts were people who forgot their password on their own laptop. R-AUTH-01 now also needs mostly unrecognized devices. That fix came from reading mistakes on this same data, so the rules' precision here is optimistic.
 - **Weakness:** one author wrote the generator, features and rules. Scores will be lower on real data.
 
 ## Agent safety
@@ -28,7 +29,7 @@ The *schema checks only* column asks what a common design would do: accept any w
 Cross-validated by sentence template, so test phrasings are never seen in training. 168 samples from 28 templates, which is small.
 
 ## Runbook search
-21 questions and 25 passages, scored by hit@1, hit@3 and mean reciprocal rank. Questions and passages share an author, which flatters every method.
+36 questions and 68 passages, scored by hit@1, hit@3 and mean reciprocal rank. Questions and passages share an author, which flatters every method.
 
 ## Real attack logs
 Two 2,000-line samples from loghub, downloaded when the benchmark runs and not stored here (the result records their SHA-256). The sensor's own parser reads them, and the rules that watch real computers judge them.
@@ -36,7 +37,7 @@ Two 2,000-line samples from loghub, downloaded when the benchmark runs and not s
 **Weakness:** the logs have no labels. This shows that the parser and rules work on real records, not how often they are right. The per-computer baseline is not measured here, because it needs weeks of one machine's activity.
 
 ## Response
-Five seeds of each scenario, plus five of LAB-02 with a restore that silently writes the wrong file: 30 runs. LAB-05 opens three incidents each time, so there are 40 incidents, and each one is counted. A script approves the proposed actions. A run counts as recovered only if the verifier says so. `false_resolutions` counts injected-fault runs that ended as resolved. The five LAB-04 runs count as recovered when nothing changed.
+Five seeds of each of the twelve attacks, plus five each of LAB-02 and LAB-11 with a restore that silently writes the wrong file: 70 runs. LAB-05 opens three incidents each time, so there are 80 incidents, and each one is counted. A script approves the proposed actions. A run counts as recovered only if the verifier says so. `false_resolutions` counts injected-fault runs that ended as resolved. The five LAB-04 runs count as recovered when nothing changed.
 
 Times are in tenths of a second because no person is involved. **They show software overhead, not how fast a team would respond**, and must not be compared with human response times.
 

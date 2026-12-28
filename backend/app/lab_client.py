@@ -57,6 +57,9 @@ class LabClient:
     def portal_health(self) -> dict[str, Any]:
         return self._call("GET", "/portal/health")
 
+    def checkout_page(self) -> str:
+        return self._call("GET", "/portal/checkout")["html"]
+
     def login(self, account_id: str) -> str:
         return self._call("POST", "/portal/login", "read", json={"account_id": account_id})["session"]
 
@@ -76,9 +79,10 @@ class LabClient:
         return self._call("POST", "/rollback", "execute",
                           json={"snapshot_id": snapshot_id, "idempotency_key": key})
 
-    def trigger(self, scenario: str, run_id: str, seed: int, inject_failure: bool) -> dict[str, Any]:
+    def trigger(self, scenario: str, run_id: str, seed: int, inject_failure: bool, steps: list[dict[str, Any]] | None = None,
+                paced: bool = False) -> dict[str, Any]:
         return self._call("POST", "/scenarios/trigger", "scenario", json={
-            "scenario": scenario, "run_id": run_id, "seed": seed,
+            "scenario": scenario, "run_id": run_id, "seed": seed, "steps": steps, "paced": paced,
             "inject_verification_failure": inject_failure})
 
     def reset(self) -> dict[str, Any]:

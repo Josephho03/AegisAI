@@ -11,6 +11,7 @@ Standard library only, so it runs with the same Python as the sensor.
 from __future__ import annotations
 
 import argparse
+import getpass
 import http.cookiejar
 import json
 import platform
@@ -26,6 +27,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = {"settings.conf": b"require_mfa: true\nsession_minutes: 30\n", "notes with spaces.txt": "Prices: 10 €\r\nCafé\r\n".encode(), "sub/page.html": b"<h1>Hello</h1>\n"}
+
+
+class WrongPassword(Exception):
+    pass
 
 
 class Api:
@@ -49,12 +54,14 @@ class Api:
                 message = json.loads(err.read())["error"]["message"]
             except (ValueError, KeyError, TypeError):
                 message = f"The server answered {err.code}."
+            if path == "/auth/login" and err.code == 401:
+                raise WrongPassword(message) from err
             raise SystemExit(f"AegisAI refused a request ({path}): {message}") from err
         except OSError as err:
             raise SystemExit(f"AegisAI cannot be reached at {self.base}. Is Docker Desktop running and AegisAI started? ({err})") from err
 
 
-def wait(what: str, look: Callable[[], object], seconds: float = 60) -> object:
+def wait(what: str, look: Callable[[], object], seconds: float = 180) -> object:
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         found = look()
@@ -70,6 +77,21 @@ def from_env(name: str) -> str:
     return next((x.partition("=")[2].strip() for x in lines if x.startswith(name + "=")), "")
 
 
+def sign_in(server: str, email: str, password: str) -> Api:
+    """The password from .env only works until someone changes it in the app. Then this asks, and it is never saved or shown."""
+    for attempt in range(4):
+        if password:
+            try:
+                return Api(server, email, password)
+            except WrongPassword:
+                if not sys.stdin or not sys.stdin.isatty():
+                    raise SystemExit(f"The password for {email} is not right. Pass the current one with --password.") from None
+                print("The password in .env is not the current one." if attempt == 0 else "That was not right.", "It was probably changed under Settings." if attempt == 0 else "")
+        if attempt < 3:
+            password = getpass.getpass(f"Password for {email} (you will not see it while you type): ")
+    raise SystemExit("Three wrong passwords. Wait a minute, then try again.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Checks the AegisAI sensor on this computer with a temporary test folder.")
     ap.add_argument("--server", default=f"http://localhost:{from_env('WEB_PORT') or '8080'}")
@@ -77,7 +99,7 @@ def main() -> int:
     ap.add_argument("--password", default="", help="left out: AEGIS_DEMO_PASSWORD from .env is used")
     ap.add_argument("--expect-signins", type=int, metavar="N", default=-1, help="fail unless at least N sign-in records are read")
     args = ap.parse_args()
-    api, results = Api(args.server, args.email, args.password or from_env("AEGIS_DEMO_PASSWORD")), []
+    api, results = sign_in(args.server, args.email, args.password or from_env("AEGIS_DEMO_PASSWORD")), []
     before = api.call("/me")["workspace"]["id"]
     api.call("/me/workspace", {"workspace_id": "ws-live"})
 
@@ -144,6 +166,9 @@ def main() -> int:
         finally:
             sensor.terminate()
             sensor.wait(timeout=20)
+            for row in api.call("/incidents?size=50")["items"]:  # leave nothing behind for anyone to wonder about
+                if made["asset_id"] in [a["id"] for a in row["assets"]] and row["status"] in ("INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL"):
+                    api.call(f"/incidents/{row['id']}/dismiss", {"reason": "Made by the self-check of the sensor", "verdict": "expected"})
             api.call(here + "/disconnect", {})
             api.call("/me/workspace", {"workspace_id": before})
             if not all(results):

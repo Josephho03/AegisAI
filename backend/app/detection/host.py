@@ -19,10 +19,12 @@ from ..models import Asset, Baseline, Detection, Event, HostFile, Incident, Inci
 from ..policies.gateway import scope_entry
 from ..util import new_id, plural, utcnow
 
-VERSION = "host-rules-1"
+VERSION = "host-rules-2"
 WINDOW = timedelta(minutes=10)
 ATTACK_FAILURES = 10
 BREAKIN_FAILURES = 5
+SLOW_FAILURES = 20  # from one address in a day, for guessing that stays under the limit above
+SPREAD_ADDRESSES = 5  # different addresses that fail on one account within an hour
 MAX_EVIDENCE = 40
 LEARN_HOURS = 72
 TITLES = {
@@ -134,8 +136,34 @@ def _signins(db: Session, workspace_id: str, events: list[Event]) -> list[Detect
             if len(earlier) >= 1 and ip not in earlier:
                 found.append(_put(db, workspace_id, asset_id, "R-HOST-03", f"{e.identity_id}|{ip}", identity_id=e.identity_id, incident_type=None, event_ids=[e.id],
                                   title="First sign-in from this address", explanation={"why": f"{e.fields['account']} has never signed in {place} before.", "source_ip": ip}))
+        if not attack and ip != "local" and any(x.outcome == "failure" for x in fresh):
+            day = list(db.scalars(select(Event).where(
+                Event.workspace_id == workspace_id, Event.asset_id == asset_id, Event.event_type == "auth", Event.outcome == "failure",
+                Event.fields["source_ip"].astext == ip, Event.timestamp > end - timedelta(days=1), Event.timestamp <= end).order_by(Event.timestamp, Event.id)))
+            if len(day) >= SLOW_FAILURES:
+                hours = max(1, round((day[-1].timestamp - day[0].timestamp).total_seconds() / 3600))
+                found.append(_put(db, workspace_id, asset_id, "R-HOST-04", ip, incident_type="login_attack", event_ids=[x.id for x in day],
+                                  title="Slow password guessing from one address",
+                                  explanation={"why": f"{len(day)} failed sign-ins {place} over {plural(hours, 'hour')}, never {ATTACK_FAILURES} within 10 minutes. Guessing this patiently is meant to stay unnoticed.", "source_ip": ip}))
+    found += _spread(db, workspace_id, [e for e in events if e.outcome == "failure" and e.fields["source_ip"] != "local"])
     for asset_id in {a for a, _ in groups}:
         found += _learned(db, workspace_id, asset_id, [e for (a, _), es in groups.items() if a == asset_id for e in es])
+    return found
+
+
+def _spread(db: Session, workspace_id: str, failures: list[Event]) -> list[Detection]:
+    """One account, many addresses: how rented networks of hacked computers guess, because each address alone looks harmless."""
+    found = []
+    for asset_id, account in {(e.asset_id, e.fields["account"]) for e in failures}:
+        last = max(e.timestamp for e in failures if (e.asset_id, e.fields["account"]) == (asset_id, account))
+        hour = list(db.scalars(select(Event).where(
+            Event.workspace_id == workspace_id, Event.asset_id == asset_id, Event.event_type == "auth", Event.outcome == "failure", Event.fields["account"].astext == account,
+            Event.fields["source_ip"].astext != "local", Event.timestamp > last - timedelta(hours=1), Event.timestamp <= last).order_by(Event.timestamp, Event.id)))
+        addresses = Counter(e.fields["source_ip"] for e in hour)
+        if len(addresses) >= SPREAD_ADDRESSES:
+            found.append(_put(db, workspace_id, asset_id, "R-HOST-05", account, incident_type="login_attack", event_ids=[x.id for x in hour],
+                              title="One account guessed from many addresses",
+                              explanation={"why": f"{plural(len(hour), 'failed sign-in')} for {account} from {len(addresses)} different addresses within an hour.", "addresses": [a for a, _ in addresses.most_common(10)]}))
     return found
 
 

@@ -1,19 +1,17 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Copy, GitBranch, Monitor, Plus, RefreshCw } from "lucide-react";
+import { GitBranch, Monitor, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, post, query } from "../api/client";
 import type { Computer, HostFile, Inventory, Repository, Systems as Data } from "../api/types";
 import { useCan, useLab } from "../app/session";
 import { useAct } from "../components/ActionCard";
-import { Chip, Empty, Load, Modal, Notice, PageHead, Pager, ReasonModal, Segmented, useToast } from "../components/ui";
+import { Chip, Empty, Load, Modal, Notice, PageHead, Pager, ReasonModal, Segmented } from "../components/ui";
+import { Cmd } from "../components/Cmd";
+import { FirstSteps, hidden } from "../components/FirstSteps";
+import { Fleet } from "../range/Fleet";
 import { SwitchSpace } from "../components/Spaces";
 import { age, dateTime, plural, short } from "../utils/format";
-
-function Cmd({ text }: { text: string }) {
-  const toast = useToast();
-  return <div className="cmd"><code>{text}</code><button type="button" className="btn ghost icon sm" aria-label="Copy command" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied."), () => toast("The browser blocked copying. Select the text instead.", true))}><Copy size={15} /></button></div>;
-}
 
 type Code = { id: string; code: string; code_minutes: number };
 function Connect({ existing, onClose }: { existing?: Computer; onClose: () => void }) {
@@ -28,13 +26,13 @@ function Connect({ existing, onClose }: { existing?: Computer; onClose: () => vo
       {!existing && <label className="field"><span>Name</span><input className="input" autoFocus required maxLength={80} placeholder="My laptop" value={name} onChange={(e) => setName(e.target.value)} /></label>}
       <Notice tone="warn">Only connect computers that you own or have permission to watch.</Notice>
       <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" disabled={act.isPending || !name.trim()}>Create the command</button></div></form>
-      : connected ? <div className="stack"><Notice tone="good"><b>Connected.</b> {now.name} is reporting. {plural(now.counts.files, "file")} seen so far.</Notice><p>Next, look at the files it found and approve them. From then on, any change to them is reported.</p><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={onClose}>Continue</button></div></div>
+      : connected ? <div className="stack"><Notice tone="good"><b>Connected.</b> {now.name} is reporting. {plural(now.counts.files, "file")} seen so far.</Notice><p>Next, approve the files it found. The page behind this window shows each step, one at a time.</p><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn primary" onClick={onClose}>Continue</button></div></div>
       : <><Segmented label="Operating system" value={windows} onChange={setWindows} options={[{ id: "windows", label: "Windows" }, { id: "other", label: "Mac or Linux" }]} />
         <label className="field"><span>Folder to protect</span><input className="input mono" value={folder} placeholder={path} onChange={(e) => setFolder(e.target.value)} /></label>
         <label className="check"><input type="checkbox" checked={restore} onChange={(e) => setRestore(e.target.checked)} /><span>Let approved repairs put files back<br /><span className="small muted">Without this it only watches.</span></span></label>
         <p>Open a terminal in your AegisAI folder and run this:</p>
         <Cmd text={`${python} sensor/aegis_sensor.py --server ${location.origin} --enroll ${made.code} --watch "${path}"${restore ? " --allow-restore" : ""}`} />
-        <p className="small muted">The code works once, within {made.code_minutes} minutes. {windows === "windows" ? "To see sign-ins, open the terminal with Run as administrator." : "To see sign-ins on Linux, put sudo in front."} Leave the window open; closing it stops the watching.</p>
+        <p className="small muted">The code works once, within {made.code_minutes} minutes. {windows === "windows" ? "Leave the window open for now. Later steps let it see sign-ins and start by itself." : "To see sign-ins on Linux, put sudo in front. Leave the window open for now. A later step makes it start by itself."}</p>
         <p className="row muted" role="status"><span className="livedot on" style={{ color: "var(--accent)" }} />Waiting for the computer</p></>}</Modal>;
 }
 
@@ -59,12 +57,19 @@ function InventoryView({ computer, onClose }: { computer: Computer; onClose: () 
     {d.reported_at && <div className="row between"><span className="small faint">Reported {age(d.reported_at)} ago</span>{can && (!d.approved || d.new > 0) && <button className="btn primary" onClick={() => setSaving(true)}>{d.approved ? `Approve ${d.new} new` : "Approve this list"}</button>}</div>}</>}</Load></Modal>;
 }
 
+/** Why it is quiet: someone stopped it, or it went silent without a word. The second one deserves a look. */
+function Quiet({ c }: { c: Computer }) {
+  if (c.state !== "offline") return null;
+  if (c.stopped_at) return <Notice>Somebody stopped the sensor {age(c.stopped_at)} ago. Start it again on that computer to keep watching.</Notice>;
+  return c.silent_since ? <Notice tone="warn"><b>It went silent {age(c.silent_since)} ago</b> without saying goodbye. The computer may be off, asleep or offline. An attacker could also have stopped the sensor.</Notice> : null;
+}
+
 const LAMP = { online: ["var(--success)", "Reporting"], offline: ["var(--text-3)", "Not reporting"], waiting: ["var(--accent)", "Waiting to connect"], revoked: ["var(--critical)", "Disconnected"] } as const;
 function ComputerCard({ c }: { c: Computer }) {
   const [open, setOpen] = useState<"" | "files" | "running" | "approve" | "again" | "leave">(""), can = useCan("respond"), act = useAct();
   const [color, word] = LAMP[c.state];
-  return <article className="card stack" aria-label={c.name}><div className="row between start"><div className="row" style={{ flexWrap: "nowrap" }}><Monitor size={24} color="var(--accent)" aria-hidden /><div><h2><Link to={`/assets/${c.asset_id}`} style={{ color: "inherit" }}>{c.name}</Link></h2><span className="small faint">{c.platform || "Not connected yet"}</span></div></div><span className="row tight small"><span className={`livedot ${c.state === "online" ? "on" : ""}`} style={{ color }} />{word}{c.state === "offline" && c.last_seen && ` for ${age(c.last_seen)}`}</span></div>
-    {c.state !== "waiting" && <dl className="meta"><dt>Files</dt><dd>{c.counts.approved} as approved{c.counts.changed > 0 && <b className="no">, {c.counts.changed} changed</b>}{c.counts.new > 0 && `, ${c.counts.new} not approved yet`}</dd><dt>Folders</dt><dd className="mono">{c.folders.join(", ") || "None"}</dd><dt>Running</dt><dd>{!c.inventory.reported_at ? "Not reported yet" : !c.inventory.approved ? "Not approved yet" : c.inventory.new ? <b className="no">{c.inventory.new} new since you approved</b> : "Nothing new"}</dd><dt>Sign-ins</dt><dd>{c.sources.error ? <span className="no">{c.sources.error}</span> : c.sources.signins || "None"}</dd><dt>Repairs</dt><dd>{c.allow_restore ? "Allowed, after your approval" : "Off. It only watches."}</dd></dl>}
+  return <article className="card stack" aria-label={c.name} id={c.asset_id}><div className="row between start"><div className="row" style={{ flexWrap: "nowrap" }}><Monitor size={24} color="var(--accent)" aria-hidden /><div><h2><Link to={`/assets/${c.asset_id}`} style={{ color: "inherit" }}>{c.name}</Link></h2><span className="small faint">{c.platform || "Not connected yet"}</span></div></div><span className="row tight small"><span className={`livedot ${c.state === "online" ? "on" : ""}`} style={{ color }} />{word}{c.state === "offline" && c.last_seen && ` for ${age(c.last_seen)}`}</span></div>
+    {c.state !== "waiting" && <dl className="meta"><dt>Files</dt><dd>{c.counts.approved} as approved{c.counts.changed > 0 && <b className="no">, {c.counts.changed} changed</b>}{c.counts.new > 0 && `, ${c.counts.new} not approved yet`}</dd><dt>Folders</dt><dd className="mono">{c.folders.join(", ") || "None"}</dd><dt>Running</dt><dd>{!c.inventory.reported_at ? "Not reported yet" : !c.inventory.approved ? "Not approved yet" : c.inventory.new ? <b className="no">{c.inventory.new} new since you approved</b> : "Nothing new"}</dd><dt>Sign-ins</dt><dd>{c.sources.error ? <span className="no">{c.sources.error}</span> : c.sources.signins || "None"}</dd><dt>Repairs</dt><dd>{c.allow_restore ? "Allowed, after your approval" : "Off. It only watches."}</dd><dt>Starts by itself</dt><dd>{c.autostart ? "Yes, with the computer" : "No, only while its window is open"}</dd></dl>}<Quiet c={c} />
     {c.counts.new > 0 && c.counts.approved === 0 && c.counts.changed === 0 && <Notice tone="warn"><b>One more step.</b> Tell AegisAI that what it found ({plural(c.counts.new, "file")}) is good. Until then it cannot tell a bad change from a normal one.</Notice>}
     <div className="row">{c.counts.new > 0 && c.counts.approved === 0 && c.counts.changed === 0 && can && <button className="btn primary" onClick={() => setOpen("approve")}>Approve all files</button>}{c.counts.files > 0 && <button className="btn" onClick={() => setOpen("files")}>See files</button>}{c.state !== "waiting" && <button className="btn" onClick={() => setOpen("running")}>See what runs</button>}{can && c.state !== "online" && <button className="btn" onClick={() => setOpen("again")}>{c.state === "waiting" ? "Get the command" : "Connect again"}</button>}{can && c.state !== "revoked" && c.state !== "waiting" && <button className="btn ghost" onClick={() => setOpen("leave")}>Disconnect</button>}</div>
     {open === "running" && <InventoryView computer={c} onClose={() => setOpen("")} />}{open === "files" && <Files computer={c} onClose={() => setOpen("")} />}{open === "again" && <Connect existing={c} onClose={() => setOpen("")} />}
@@ -74,7 +79,7 @@ function ComputerCard({ c }: { c: Computer }) {
 
 function RepoCard({ r }: { r: Repository }) {
   const can = useCan("respond"), act = useAct(), [saving, setSaving] = useState(false);
-  return <article className="card stack" aria-label={r.name}><div className="row between start"><div className="row" style={{ flexWrap: "nowrap" }}><GitBranch size={24} color="var(--accent)" aria-hidden /><div><h2><Link to={`/assets/${r.asset_id}`} style={{ color: "inherit" }}>{r.name}</Link></h2><span className="small faint">{r.checked_at ? `Read from GitHub ${dateTime(r.checked_at)}` : "Not read yet"}</span></div></div><Chip tone={r.drift.length ? "bad" : r.approved ? "good" : "warn"}>{r.drift.length ? "Changed" : r.approved ? "As approved" : "Not approved yet"}</Chip></div>
+  return <article className="card stack" aria-label={r.name} id={r.asset_id}><div className="row between start"><div className="row" style={{ flexWrap: "nowrap" }}><GitBranch size={24} color="var(--accent)" aria-hidden /><div><h2><Link to={`/assets/${r.asset_id}`} style={{ color: "inherit" }}>{r.name}</Link></h2><span className="small faint">{r.checked_at ? `Read from GitHub ${dateTime(r.checked_at)}` : "Not read yet"}</span></div></div><Chip tone={r.drift.length ? "bad" : r.approved ? "good" : "warn"}>{r.drift.length ? "Changed" : r.approved ? "As approved" : "Not approved yet"}</Chip></div>
     {r.error && <Notice tone="bad">{r.error}</Notice>}
     <ul className="stack s">{r.findings.map((f) => <li key={f.key} className="row between"><span className={f.state === "unknown" ? "faint" : ""}>{f.label}</span><Chip tone={f.state === "good" ? "good" : f.state === "advice" ? "warn" : ""}>{f.value}</Chip></li>)}</ul>
     {can && <div className="row">{(!r.approved || r.drift.length > 0) && <button className="btn primary" onClick={() => setSaving(true)}>Approve these settings</button>}<button className="btn" disabled={act.isPending} onClick={() => act.mutate(() => post(`/repositories/${r.asset_id}/check`))}><RefreshCw size={15} aria-hidden />Check now</button></div>}
@@ -82,14 +87,17 @@ function RepoCard({ r }: { r: Repository }) {
 }
 
 export function Systems() {
-  const lab = useLab(), can = useCan("respond"), [adding, setAdding] = useState(false), [repo, setRepo] = useState(""), act = useAct("Now watching that repository.");
+  const lab = useLab(), can = useCan("respond"), [adding, setAdding] = useState(false), [old, setOld] = useState(false), [bare, setBare] = useState(hidden), [repo, setRepo] = useState(""), act = useAct("Now watching that repository.");
   const q = useQuery({ queryKey: ["systems"], queryFn: () => api<Data>("/systems"), refetchInterval: 10_000, enabled: !lab });
   if (lab) return <><PageHead title="My systems" /><div className="card"><SwitchSpace to="live">Real computers and repositories are kept apart from the practice lab.</SwitchSpace></div></>;
   return <><PageHead title="My systems" actions={can && <button className="btn primary" onClick={() => setAdding(true)}><Plus size={16} aria-hidden />Connect a computer</button>}>Real computers and repositories. Everything here is recorded data, not a simulation.</PageHead>
-    <Load q={q} height={420}>{(d) => <div className="stack l">
-      {d.computers.length ? <div className="grid">{d.computers.map((c) => <div key={c.id} className="c6"><ComputerCard c={c} /></div>)}</div> : <section className="card"><ol className="nums" style={{ maxWidth: 640 }}>
+    <Load q={q} height={420}>{(d) => { const live = d.computers.filter((c) => c.state !== "revoked"), gone = d.computers.filter((c) => c.state === "revoked"); return <div className="stack l">
+      {(live.length > 0 || d.repositories.length > 0) && <Fleet d={d} />}
+      {live.length ? <>{live.filter((c) => can && !bare.includes(c.id)).map((c) => <div key={c.id} className="grid"><div className="c7"><FirstSteps c={c} onHide={() => setBare([...bare, c.id])} /></div><div className="c5"><ComputerCard c={c} /></div></div>)}
+        {live.some((c) => !can || bare.includes(c.id)) && <div className="grid">{live.filter((c) => !can || bare.includes(c.id)).map((c) => <div key={c.id} className="c6"><ComputerCard c={c} /></div>)}</div>}</> : <section className="card"><ol className="nums" style={{ maxWidth: 640 }}>
         <li><div><h2>Connect a computer</h2><p className="muted">Give it a name and AegisAI writes the one command you need to run there.</p></div></li><li><div><h2>Approve its files</h2><p className="muted">You confirm what good looks like. AegisAI never assumes it.</p></div></li><li><div><h2>Leave it running</h2><p className="muted">It reports password guessing, sign-ins after repeated failures, and any change to an approved file.</p></div></li></ol>{can && <button className="btn primary" style={{ marginTop: 20 }} onClick={() => setAdding(true)}>Connect a computer</button>}</section>}
+      {gone.length > 0 && <section className="stack"><div><button className="btn ghost sm" aria-expanded={old} onClick={() => setOld(!old)}>{old ? "Hide" : "Show"} {plural(gone.length, "disconnected computer")}</button></div>{old && <div className="grid">{gone.map((c) => <div key={c.id} className="c6"><ComputerCard c={c} /></div>)}</div>}</section>}
       <section className="stack"><div className="row between"><div><h2>GitHub repositories</h2><p className="muted">Read-only. AegisAI checks the settings that protect your code and tells you if one changes.</p></div>{can && <form className="row tight" onSubmit={(e) => { e.preventDefault(); act.mutate(() => post("/repositories", { repo }), { onSuccess: () => setRepo("") }); }}><input className="input" style={{ width: 230 }} aria-label="Repository" placeholder="owner/name" value={repo} onChange={(e) => setRepo(e.target.value)} /><button className="btn" disabled={repo.trim().length < 3 || act.isPending}>{act.isPending ? "Reading…" : "Watch"}</button></form>}</div>
-        {d.repositories.length > 0 && <div className="grid">{d.repositories.map((r) => <div key={r.asset_id} className="c6"><RepoCard r={r} /></div>)}</div>}{!d.github_token && <p className="small faint">Without a GitHub token only public settings can be read. Add AEGIS_GITHUB_TOKEN to .env to see more.</p>}</section></div>}</Load>
+        {d.repositories.length > 0 && <div className="grid">{d.repositories.map((r) => <div key={r.asset_id} className="c6"><RepoCard r={r} /></div>)}</div>}{!d.github_token && <p className="small faint">Without a GitHub token only public settings can be read. Add AEGIS_GITHUB_TOKEN to .env to see more.</p>}</section></div>; }}</Load>
     {adding && <Connect onClose={() => setAdding(false)} />}</>;
 }

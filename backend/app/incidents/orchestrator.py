@@ -20,13 +20,11 @@ from ..policies.gateway import ActionProposal
 from ..recovery.service import fail_execution, sync_lab_state, verify_containment
 from ..telemetry.service import EventIn, ingest
 from ..util import DomainError, new_id, utcnow
+from . import drills
+from .scenarios import BY_ID
 from .state import ACTIVE, transition
 
 MODES = ("manual", "rule_only", "ai_assisted")
-# What each scenario touches. Two runs may overlap in time only when these do not.
-TOUCHES = {"LAB-01": {"identity"}, "LAB-02": {"portal"}, "LAB-03": {"documents"}, "LAB-04": {"helpdesk"}, "LAB-05": {"identity", "portal", "documents"}}
-NEEDS = {"LAB-01": ("acct-devin",), "LAB-03": ("acct-imani",), "LAB-05": ("acct-devin", "acct-imani")}  # accounts the attack signs in with
-SCENARIOS = tuple(TOUCHES)
 
 
 def process_events(db: Session, workspace_id: str, items: list[EventIn], mode: str = "rule_only"
@@ -70,15 +68,28 @@ def begin_investigation(db: Session, incident: Incident, actor: Actor) -> None:
 def run_investigation(db: Session, incident: Incident, actor: Actor) -> None:
     if incident.status != "INVESTIGATING":
         return
+    if not is_lab(db, incident.workspace_id):  # on a real system nobody should wait minutes for a repair that is already known
+        investigate(db, incident, actor, use_model=False)
+        if incident.task_scope:
+            make_plan(db, incident, actor, force_runbook=True)
+        if incident.mode == "ai_assisted" and provider_for(False):
+            enqueue(db, incident.workspace_id, "explain", {"incident_id": incident.id, "actor": actor.name, "role": actor.role}, f"explain:{incident.id}:{new_id('n')}")
+        db.commit()
+        return
     investigate(db, incident, actor, use_model=incident.mode == "ai_assisted")
     db.commit()
     db.refresh(incident)  # a model can take minutes, and people keep working meanwhile
     if incident.status != "INVESTIGATING":
         return
-    if not incident.task_scope and not is_lab(db, incident.workspace_id):
-        return  # nothing here may be automated: a person follows the runbook, then asks for the checks
     if incident.mode != "manual" or incident.incident_type == "agent_injection":
         make_plan(db, incident, actor)
+
+
+def explain(db: Session, incident: Incident, actor: Actor) -> None:
+    """The model explains an incident that already has its plan. It changes the words, never the status or the actions."""
+    if incident.status != "DISMISSED":
+        investigate(db, incident, actor, use_model=True, keep_if_failed=True)
+        db.commit()
 
 
 def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool = False) -> ResponsePlan | None:
@@ -110,33 +121,33 @@ def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool
     return plan
 
 
-def busy_reason(db: Session, workspace_id: str, scenario: str | None) -> str | None:
-    """Two runs must never mutate the same lab asset at once."""
-    if db.scalar(select(LabRun.id).where(LabRun.workspace_id == workspace_id,
-                                         LabRun.status.in_(["queued", "running"])).limit(1)):
-        return "Another lab run is still in progress."
-    for incident, staged in db.execute(select(Incident, LabRun.scenario).join(LabRun, LabRun.id == Incident.lab_run_id).where(
+def busy_reason(db: Session, workspace_id: str, touches: frozenset[str] | None) -> str | None:
+    """Two runs must never mutate the same lab asset at once. None asks for the whole lab."""
+    going = db.scalar(select(LabRun.status).where(LabRun.workspace_id == workspace_id, LabRun.status.in_(["queued", "running", "solving"])).limit(1))
+    if going:
+        return "A mystery is still open. Answer it first, or reset the lab to drop it." if going == "solving" else "Another lab run is still in progress."
+    for incident, staged in db.execute(select(Incident, LabRun).join(LabRun, LabRun.id == Incident.lab_run_id).where(
             Incident.workspace_id == workspace_id, Incident.status.in_(ACTIVE))):
-        if scenario is None or TOUCHES[scenario] & TOUCHES[staged]:
+        if touches is None or touches & drills.touches(staged):
             return f"INC-{incident.number:04d} is still open on this lab asset. Finish it or reset the lab first."
     return None
 
 
-def locked_out(state: dict[str, Any], scenario: str) -> str | None:
+def locked_out(state: dict[str, Any], accounts: tuple[str, ...] | set[str]) -> str | None:
     """A repair may have suspended the account an attack starts from. Then the attack is refused at the door and nothing would happen."""
-    names = [a["name"] for a in state["accounts"] if a["id"] in NEEDS.get(scenario, ()) and a["status"] != "active"]
+    names = [a["name"] for a in state["accounts"] if a["id"] in accounts and a["status"] != "active"]
     return f"{' and '.join(names)} cannot sign in since an earlier repair, so this attack would go nowhere. Reset the lab first." if names else None
 
 
-def new_run(db: Session, actor: Actor, scenario: str, mode: str, seed: int, inject_failure: bool) -> LabRun:
-    if scenario not in SCENARIOS or mode not in MODES:
+def new_run(db: Session, actor: Actor, scenario: str, mode: str, seed: int, inject_failure: bool, config: dict[str, Any] | None = None) -> LabRun:
+    if scenario not in (*BY_ID, drills.MYSTERY, drills.CUSTOM) or mode not in MODES:
         raise DomainError(422, "unknown_scenario", "Choose one of the predefined scenarios and modes.")
     run = LabRun(id=new_id("run"), workspace_id=actor.workspace_id, scenario=scenario, mode=mode, seed=seed,
-                 inject_failure=inject_failure, status="queued", actor=actor.name, created_at=utcnow())
+                 inject_failure=inject_failure, status="queued", actor=actor.name, created_at=utcnow(), config=config or {})
     db.add(run)
     db.flush()
     record(db, actor, "lab.run", "lab_run", run.id, correlation_id=run.id,
-           details={"scenario": scenario, "mode": mode, "seed": seed, "inject_failure": inject_failure})
+           details={"scenario": scenario, "mode": mode, "seed": seed, "inject_failure": inject_failure, **({"steps": run.config["steps"]} if "steps" in run.config else {})})
     return run
 
 
@@ -148,13 +159,23 @@ def run_scenario(db: Session, run: LabRun, benchmark: bool = False, hand_over: b
     workspace_id = run.workspace_id
     actor = system_actor("orchestrator", workspace_id)
     run.status, run.started_at = "running", utcnow()
-    activity(db, workspace_id, "lab.started", f"{run.scenario} started in {run.mode.replace('_', ' ')} mode",
-             lab_run_id=run.id)
+    mystery = run.scenario == drills.MYSTERY
+    activity(db, workspace_id, "lab.started", "A mystery is hidden in the lab" if mystery else
+             f"{'A self-made attack' if run.scenario == drills.CUSTOM else run.scenario} started in {run.mode.replace('_', ' ')} mode", lab_run_id=run.id)
     db.commit()
-    result = LabClient().trigger(run.scenario, run.id, run.seed, run.inject_failure)
+    result = LabClient().trigger(run.config.get("hidden", run.scenario), run.id, run.seed, run.inject_failure,
+                                 steps=run.config.get("steps"), paced=run.scenario in (drills.MYSTERY, drills.CUSTOM))
     if run.after_hash is None:
         run.before_hash, run.after_hash = result["before"], result["after"]
+    if run.config:
+        run.config = {**run.config, "attack": result["attack"], "step_of": result["steps"]}
+    sync_lab_state(db, workspace_id, health=not mystery)  # first, so an account the attack created is known when its events arrive
     items = [EventIn.model_validate(e) for e in result["events"]]
+    if mystery:  # nothing looks at these events until a person has had their turn
+        ingest(db, workspace_id, items)
+        run.status = "solving"
+        db.commit()
+        return None
     added, _, _ = process_events(db, workspace_id, items, run.mode)
     incidents = list(db.scalars(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)))
     incident = incidents[0] if incidents else None
@@ -162,7 +183,6 @@ def run_scenario(db: Session, run: LabRun, benchmark: bool = False, hand_over: b
     for each in incidents:
         each.is_benchmark = benchmark
     run.incident_id = incident.id if incident else None
-    sync_lab_state(db, workspace_id)
     db.commit()
     for each in incidents if run.mode != "manual" else []:
         if each.status == "NEW":
@@ -173,10 +193,29 @@ def run_scenario(db: Session, run: LabRun, benchmark: bool = False, hand_over: b
         else:
             run_investigation(db, each, actor)
     run.status, run.finished_at = "completed", utcnow()
-    activity(db, workspace_id, "lab.finished", f"{run.scenario} is staged. The incident continues from here",
+    activity(db, workspace_id, "lab.finished", f"{'Your attack' if run.scenario == drills.CUSTOM else 'The mystery' if run.scenario == drills.MYSTERY else run.scenario} is staged. The incident continues from here",
              run.incident_id, run.id)
     db.commit()
     return incident
+
+
+def reveal(db: Session, run: LabRun) -> None:
+    """The person has answered. Now the detectors look at the same events, and the incident continues as any other."""
+    if run.status != "running":
+        return
+    workspace_id = run.workspace_id
+    sync_lab_state(db, workspace_id)
+    correlate(db, workspace_id, detect(db, workspace_id, drills.ordered(db, run)), run.mode)
+    incidents = list(db.scalars(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)))
+    run.incident_id = incidents[0].id if incidents else None
+    db.commit()
+    for each in incidents:
+        begin_investigation(db, each, system_actor("orchestrator", workspace_id))
+        db.commit()
+        run_investigation(db, each, system_actor("orchestrator", workspace_id))
+    run.status, run.finished_at = "completed", utcnow()
+    activity(db, workspace_id, "lab.finished", f"The mystery was {BY_ID[run.config['hidden']].title.lower()}. The incident continues from here", run.incident_id, run.id)
+    db.commit()
 
 
 def reset_lab(db: Session, actor: Actor) -> None:
@@ -185,6 +224,8 @@ def reset_lab(db: Session, actor: Actor) -> None:
     if executing:
         raise DomainError(409, "busy", "An action is running. Try again when it finishes.")
     state = LabClient().reset()
+    for run in db.scalars(select(LabRun).where(LabRun.workspace_id == actor.workspace_id, LabRun.status == "solving")):
+        run.status, run.finished_at = "abandoned", utcnow()
     for incident in db.scalars(select(Incident).where(
             Incident.workspace_id == actor.workspace_id, Incident.lab_run_id.is_not(None),
             Incident.status.in_(ACTIVE)).with_for_update()):
@@ -203,7 +244,7 @@ def reset_lab(db: Session, actor: Actor) -> None:
 def on_dead_job(db: Session, kind: str, payload: dict[str, Any], workspace_id: str, error: str) -> None:
     """A job that ran out of retries must leave an honest status behind, never a stuck spinner."""
     actor = system_actor("worker", workspace_id)
-    if kind == "lab_run":
+    if kind in ("lab_run", "drill_reveal"):
         run = db.get(LabRun, payload["run_id"])
         if run:
             run.status, run.error, run.finished_at = "failed", error[:500], utcnow()

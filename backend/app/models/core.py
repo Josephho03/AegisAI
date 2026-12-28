@@ -35,7 +35,7 @@ class User(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     guide_seen_at: Mapped[TsNull]
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
-    totp_secret: Mapped[str | None] = mapped_column(String(64))  # set but unused until totp_enabled_at is set
+    totp_secret: Mapped[str | None] = mapped_column(String(255))  # encrypted; set but unused until totp_enabled_at is set
     totp_enabled_at: Mapped[TsNull]
     totp_last_step: Mapped[int | None] = mapped_column(BigInteger)  # a code works once
     recovery_hashes: Mapped[Json] = mapped_column(default=list)

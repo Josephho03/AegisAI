@@ -2,11 +2,99 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from typing import Any, Literal
 
 from ..models import Detection, Event, Incident
 from ..util import plural
 from .schemas import CitedFact, Hypothesis, Investigation, Recommendation
+
+Parts = tuple[list[CitedFact], list[Hypothesis], list[str]]
+
+
+def _fact(text: str, events: list[Event]) -> CitedFact:
+    return CitedFact(text=text, evidence_ids=[e.id for e in events[:6]])
+
+
+def _maybe(text: str, confidence: Literal["low", "medium", "high"], events: list[Event], ambiguity: str) -> Hypothesis:
+    return Hypothesis(text=text, confidence=confidence, evidence_ids=[e.id for e in events[:5]], ambiguity=ambiguity)
+
+
+def _opened(events: list[Event], after: str) -> list[CitedFact]:
+    """What was read once the intruder was in. One plain sentence, only when there is something to say."""
+    read = [e for e in events if e.event_type == "file_access" and e.outcome == "success" and e.fields.get("source_ip") == after]
+    names = sorted({str(e.fields.get("resource")) for e in read})
+    return [_fact(f"From that address the account then opened {', '.join(names)}.", read)] if names else []
+
+
+def _spray(events: list[Event], _: list[Detection]) -> Parts:
+    failed, won = [e for e in events if e.outcome == "failure"], [e for e in events if e.action == "login" and e.outcome == "success"]
+    facts = [_fact(f"{len({e.identity_id for e in failed})} different accounts refused the password from {failed[0].fields.get('source_ip')}, about once each.", failed)] if failed else []
+    return (facts + (_opened(events, str(won[0].fields.get("source_ip"))) if won else []),
+            [_maybe("Someone tried one common password on everybody and found the person who uses it.", "high", failed[-2:] + won[:1],
+                    "A shared computer with one address, such as a front desk, can also show failures from many people, but rarely in a row.")],
+            ["Which password was tried: it is never logged", "Whether the same address tried other services"])
+
+
+def _push(events: list[Event], _: list[Detection]) -> Parts:
+    asked = [e for e in events if e.action == "mfa_prompt"]
+    said_yes = [e for e in asked if e.outcome == "success"]
+    facts = [_fact(f"The accepted prompt came from {said_yes[0].fields.get('source_ip')}, a device the account never used before.", said_yes)] if said_yes else []
+    return (facts + (_opened(events, str(said_yes[0].fields.get("source_ip"))) if said_yes else []),
+            [_maybe("The intruder already had the password and kept asking until the owner gave in.", "high", asked[:2] + said_yes,
+                    "The owner may have signed in on a new device with a slow phone. Many refusals make that unlikely.")],
+            ["Whether someone contacted the owner and asked them to accept", "Where the password leaked"])
+
+
+def _session(events: list[Event], detections: list[Detection]) -> Parts:
+    d = next((x for x in detections if x.detector == "R-SESS-01"), None)
+    away = [e for e in events if d and e.fields.get("source_ip") == d.explanation.get("used_from")]
+    facts = [_fact("No sign-in was recorded from the second address, so no password and no second step was asked for.", away)] if away else []
+    return (facts + (_opened(events, str(away[0].fields.get("source_ip"))) if away else []),
+            [_maybe("The session was copied from the owner's browser, for example by malware or a fake sign-in page.", "medium", away,
+                    "A person who changes network while signed in looks the same. The unrecognized device makes that less likely.")],
+            ["How the session was copied", "Whether the owner's computer is infected"])
+
+
+def _account(events: list[Event], _: list[Detection]) -> Parts:
+    made, used = [e for e in events if e.event_type == "account_change"], [e for e in events if e.action == "login" and e.outcome == "success"]
+    facts = [_fact(f"The account was used to sign in from {used[0].fields.get('source_ip')} right after it was made.", used)] if used else []
+    return (facts, [_maybe("An intruder made the account to be able to come back later.", "medium", made + used[:1],
+                           "A colleague in a hurry may have skipped the ticket. Ask before you delete anything.")],
+            ["Who asked for the account", "How the person who made it got the right to do so"])
+
+
+def _ransom(events: list[Event], _: list[Detection]) -> Parts:
+    wrote, bad = [e for e in events if e.action == "write"], [e for e in events if e.event_type == "integrity" and e.outcome == "mismatch"]
+    refused = [e for e in events if e.outcome == "denied"]
+    facts = [_fact(f"{', '.join(sorted({str(e.fields.get('resource')) for e in bad}))} no longer match their approved copies.", bad)]
+    if wrote:
+        facts.append(_fact(f"One account wrote {plural(len(wrote), 'file')} from {wrote[0].fields.get('source_ip')}.", wrote))
+    if refused:
+        facts.append(_fact(f"The same account was refused on {refused[0].fields.get('resource')}, so that file survived.", refused))
+    return (facts, [_maybe("The account was taken over and used to scramble every file it could reach.", "high", wrote[:2] + bad[:2],
+                           "A broken backup or conversion program can also ruin many files, but it would not sign in from an unknown device.")],
+            ["How the account was taken over", "Whether the files were copied out before they were scrambled"])
+
+
+def _theft(events: list[Event], _: list[Detection]) -> Parts:
+    read, sent = [e for e in events if e.action == "read" and e.outcome == "success"], [e for e in events if e.event_type == "network"]
+    facts = [_fact(f"Before the upload, the account opened {plural(len({e.fields.get('resource') for e in read}), 'different document')} {len(read)} times. Each read was allowed.", read)] if read else []
+    return (facts, [_maybe("Someone with normal access collected documents and sent them out.", "medium", read[-2:] + sent[:2],
+                           "It could be agreed work with a new partner whose address nobody added to the approved list."),
+                    _maybe("The account was taken over by an outsider.", "low", sent[:1], "The device is the usual one, which makes this less likely.")],
+            ["What exactly was in the upload: only its size is recorded", "Whether the person has a reason to send files there"])
+
+
+def _skimmer(events: list[Event], _: list[Detection]) -> Parts:
+    bad = [e for e in events if e.event_type == "integrity" and e.outcome == "mismatch"]
+    return ([], [_maybe("Someone changed the page so that it copies what customers type.", "high", bad,
+                        "A new analytics or chat tool also adds a script. A person must have approved it, and nobody did.")],
+            ["How the page was changed", "How many customers paid while the script was there"])
+
+
+_STORIES: dict[str, Callable[[list[Event], list[Detection]], Parts]] = {
+    "password_spray": _spray, "mfa_fatigue": _push, "session_theft": _session, "rogue_account": _account, "ransomware": _ransom, "data_theft": _theft, "web_skimmer": _skimmer}
 
 
 def investigate(incident: Incident, events: list[Event], detections: list[Detection],
@@ -36,7 +124,7 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
                        evidence_ids=[e.id for e in wins[:1]],
                        ambiguity="The requests to a restricted document make this less likely, but do not rule it out."),
         ]
-        missing = ["Confirmation from the account owner", "Network origin of the sign-ins (not collected in this lab)"]
+        missing = ["Confirmation from the account owner", "Who is behind the source address"]
     elif kind == "config_drift":
         checks = pick(event_type="integrity", outcome="mismatch")
         for c in (c for e in checks for c in e.fields.get("changes", [])):
@@ -102,6 +190,9 @@ def investigate(incident: Incident, events: list[Event], detections: list[Detect
         hypotheses = [Hypothesis(text="Someone with admin access changed the settings.", confidence="high", evidence_ids=[e.id for e in events][:1],
                                  ambiguity="It may have been a planned change by you or a teammate.")]
         missing = ["Who changed it: open the repository's Settings, then the security log on GitHub"]
+    elif kind in _STORIES:
+        more, hypotheses, missing = _STORIES[kind](events, detections)
+        facts += more
     else:
         artifacts = pick(event_type="artifact")
         hypotheses = [Hypothesis(text="The ticket was written to make an AI assistant act outside its task.", confidence="medium",

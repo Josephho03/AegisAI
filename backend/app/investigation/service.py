@@ -94,7 +94,7 @@ def _incident_block(incident: Incident) -> str:
                                "severity": incident.severity, "impact": incident.impact})
 
 
-def investigate(db: Session, incident: Incident, actor: Actor, use_model: bool) -> Finding:
+def investigate(db: Session, incident: Incident, actor: Actor, use_model: bool, keep_if_failed: bool = False) -> Finding | None:
     events, detections = incident_events(db, incident.id), incident_detections(db, incident.id)
     lab = is_lab(db, incident.workspace_id)
     index = load_index(db, "lab" if lab else "live")
@@ -123,6 +123,11 @@ def investigate(db: Session, incident: Incident, actor: Actor, use_model: bool) 
         except ProviderError as err:
             error = str(err)
     fallback = result is None
+    if fallback and keep_if_failed:  # there is already a template on the page; say why the model did not replace it
+        old = db.scalar(select(Finding).where(Finding.incident_id == incident.id, Finding.status == "current"))
+        if old and error:
+            old.grounding = {**old.grounding, "provider_error": error}
+        return old
     if result is None:
         result = offline.investigate(incident, events, detections, passages)
     known = {e["id"] for e in evidence}

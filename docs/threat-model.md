@@ -33,6 +33,10 @@ Lab files, accounts and access lists; watched files on real computers; the right
 | Real data sent to an AI provider | Separate opt-in, off by default | `test_real_systems.py` |
 | AI-written search or rule does something else | It can only produce the search language, which is parsed and turned into fixed SQL with bound values; the person sees it and a rule needs a test first | `test_hunting.py` |
 | A stolen password | Optional two-step sign-in. A code works once, and wrong codes are limited | `test_company.py` |
+| A stolen copy of the database | Two-step sign-in keys are encrypted, and the key is only in `.env` | `test_sensor_service.py` |
+| Edited history goes unnoticed | The worker checks the whole audit chain every hour and reports a break on the overview | `test_sensor_service.py` |
+| Patient or spread-out password guessing | Rules over a day and over many addresses, beside the 10-minute one | `test_sensor_service.py` |
+| The sensor is stopped to hide something | A normal stop says goodbye. Silence without one is shown as a warning, never as healthy | `test_sensor_service.py` |
 | One person approving a dangerous action alone | Actions can be set to need two different people | `test_company.py` |
 | Someone leaves the team | Turning off an account ends its sessions at once | `test_company.py` |
 | Alert webhook leaks details | The address must be https and is set in `.env`, not in the console; the message has no evidence or file contents | `test_company.py` |
@@ -44,16 +48,17 @@ Lab files, accounts and access lists; watched files on real computers; the right
 
 ## What is left
 - **An administrator on a watched computer can fool the sensor.** The check after a repair is a fresh read, but the same program does the reading. It catches failed and undone repairs, not a rootkit.
-- **Rules miss slow attacks** that stay under 10 failures in 10 minutes from one address.
+- **The sensor's own file can be changed by any program of the same person.** That is why it never gets administrator rights: on Windows `--install` only lets the account read the sign-in log (the *Event Log Readers* group). Started by hand with `sudo` or as administrator, it does have those rights until it is closed.
+- **Rules still have edges.** Fewer than 20 failures a day from one address, or a new address for every try, stays under them. Each rule's page says what it misses.
 - **A sensor that is stopped sees nothing.** The console shows *Not reporting* and never treats silence as healthy.
 - **The sensor speaks plain HTTP to your own machine.** Use HTTPS for any other address.
 - **An approver can be wrong or malicious.** One person can approve unless an administrator turns on the two-person rule for that action. It is off by default.
-- **Two-step sign-in keys are stored in the database** as they are, because the server needs them to check codes. Someone who can read the database can make codes. Encrypt the disk and backups.
+- **`AEGIS_SECRET_KEY` and the database together** still give away two-step sign-in keys. Keep `.env` apart from backups. Until `setup_env.py` has added that key, one made from the database password is used, which is weaker.
 - **An administrator can reset anyone's sign-in.** That is written to the audit log.
 - **Evidence can be forged at the source.** An account that may send events can shape an incident's scope. Protected targets and human approval still apply.
 - **A misleading but cited explanation is possible.** Grounding checks that a citation exists, not that it supports the claim. The approver sees the raw difference for this reason.
 - **`demo_auto_approve` removes the human.** It is off by default, only an administrator can enable it, and every other check still applies.
-- **A database administrator can disable the audit trigger.** The hash chain then shows edits, but someone able to rewrite the whole chain could hide them. Real systems copy logs elsewhere.
+- **A database administrator can disable the audit trigger.** The hourly check of the hash chain then shows edits, but someone able to rewrite the whole chain could hide them. Real systems copy logs elsewhere.
 - **The API and worker containers can reach the internet**, for the optional model.
 - **Login rate limits** live in one process and are per account and address.
 - **Docker is the isolation boundary.** A container escape is out of scope.

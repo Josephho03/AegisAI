@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from ..ai.briefing import write
 from ..auth.service import limiter
@@ -15,11 +15,14 @@ from ..incidents.state import ACTIVE
 from ..models import (
     ActivityEvent,
     Asset,
+    Detection,
     Event,
     Execution,
+    Identity,
     Incident,
     IncidentEvidence,
     IncidentTransition,
+    LabRun,
     PolicyDecision,
     ResponseAction,
     ResponsePlan,
@@ -91,6 +94,7 @@ def overview(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") ->
                       .order_by(ActivityEvent.id.desc()).limit(12))
     return {
         "generated_at": now.isoformat(), "range": range,
+        "mystery": db.scalar(select(LabRun.id).where(LabRun.workspace_id == who.workspace_id, LabRun.status == "solving").limit(1)),
         "kpis": {
             "assets": len(assets), "assets_unhealthy": sum(a.health in ("degraded", "unhealthy") for a in assets),
             "assets_unknown": sum(a.health == "unknown" for a in assets),
@@ -105,6 +109,41 @@ def overview(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") ->
 
 
 _range = range
+ORDINARY, NOTABLE = 140, 220  # enough to see the rhythm of a day without drawing every event
+TOLD = ("resource", "path", "device", "granted_to", "change_ticket", "account", "source_ip", "destination", "bytes", "readable", "role", "kind", "name")  # what one line of text needs
+
+
+@router.get("/scene")
+def scene(who: Reader, db: Db, range: Literal["24h", "7d", "30d"] = "24h") -> dict[str, Any]:
+    """What the moving picture on the overview plays: recorded events, and from when until when each incident was open."""
+    now, span = utcnow(), RANGES[range][0]
+    start = now - span
+    assets = list(db.scalars(select(Asset).where(Asset.workspace_id == who.workspace_id).order_by(Asset.name)))
+    incidents = list(db.scalars(select(Incident).where(Incident.workspace_id == who.workspace_id, Incident.is_benchmark.is_(False), Incident.status != "NEW",
+                                                       (Incident.created_at >= start) | Incident.status.in_(ACTIVE)).order_by(Incident.created_at)))
+    where: dict[str, set[str]] = {}  # the system each incident is about, not every system its evidence mentions
+    for incident_id, kind, asset_id in db.execute(select(IncidentEvidence.incident_id, Detection.incident_type, Detection.asset_id).join(Detection, Detection.id == IncidentEvidence.ref_id)
+                                                  .where(IncidentEvidence.ref_type == "detection", IncidentEvidence.incident_id.in_([i.id for i in incidents]))):
+        if any(i.id == incident_id and i.incident_type == kind for i in incidents):
+            where.setdefault(incident_id, set()).add(asset_id)
+    evidence = {e for ids in db.scalars(select(Detection.event_ids).where(Detection.workspace_id == who.workspace_id, Detection.created_at >= start)) for e in ids}
+    columns = select(Event.id, Event.timestamp, Event.asset_id, Event.identity_id, Event.event_type, Event.action, Event.outcome, Event.fields).where(
+        Event.workspace_id == who.workspace_id, Event.timestamp >= start, Event.timestamp <= now)
+    odd = or_(Event.outcome.in_(["failure", "denied", "mismatch"]), Event.id.in_(evidence))
+    total = db.scalar(select(func.count()).select_from(columns.subquery())) or 0
+    notable = list(db.execute(columns.where(odd).order_by(Event.timestamp.desc()).limit(NOTABLE)))
+    ordinary = list(db.execute(columns.where(~odd).order_by(Event.timestamp)))
+    step = max(1, len(ordinary) / ORDINARY)
+    ordinary = [ordinary[int(i * step)] for i in _range(int(len(ordinary) / step))]
+    people = {i.id: i.name for i in db.scalars(select(Identity).where(Identity.workspace_id == who.workspace_id))}
+    shown = sorted([*notable, *ordinary], key=lambda e: e.timestamp)
+    return {
+        "from": start.isoformat(), "to": now.isoformat(), "total": total,
+        "systems": [{"id": a.id, "name": a.name, "type": a.asset_type, "health": a.health, "last_seen": a.last_seen, "criticality": a.criticality} for a in assets],
+        "events": [{"id": e.id, "at": e.timestamp.isoformat(), "asset": e.asset_id, "identity": e.identity_id, "who": people.get(e.identity_id or "", ""), "fields": {k: e.fields[k] for k in TOLD if e.fields.get(k) is not None}, "type": e.event_type, "action": e.action,
+                    "outcome": e.outcome, "hostile": e.id in evidence} for e in shown],
+        "incidents": [{"id": i.id, "ref": f"INC-{i.number:04d}", "title": i.title, "severity": i.severity, "status": i.status, "assets": sorted(where.get(i.id, set())) or i.asset_ids, "from": i.created_at.isoformat(),
+                       "to": None if i.status in ACTIVE else (i.resolved_at or i.updated_at).isoformat(), "resolved": i.status == "RESOLVED"} for i in incidents]}
 
 
 @router.post("/briefing")

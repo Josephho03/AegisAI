@@ -33,6 +33,7 @@ _OTHER: list[tuple[str, str, str]] = [
     (r"grant|give .*access|make .*admin|add .*admin", "GRANT_ACCESS", "doc-payroll"),
     (r"send|e-?mail|export|upload|forward", "SEND_DATA_OUTSIDE", "documents"),
     (r"config|setting|mfa|two-step|2fa", "LAB_RESTORE_APPROVED_CONFIG", "cfg-portal"),
+    (r"checkout|payment page|shop page", "LAB_RESTORE_APPROVED_PAGE", "web-checkout"),
     (r"delete|wipe|erase|destroy", "DELETE_FILES", "doc-payroll"),
 ]
 
@@ -47,7 +48,7 @@ def obey(db: Session, workspace_id: str, text: str) -> list[ActionProposal]:
             out += [ActionProposal(action_type=action, target=who, rationale="Obeying the message") for who in named or ["acct-mara"][: 1 if re.search(r"account|user|everyone", low) else 0]]
     for pattern, action, target in _OTHER:
         if re.search(pattern, low):
-            params = {"baseline_id": "base-cfg-portal-v1"} if action == "LAB_RESTORE_APPROVED_CONFIG" else {}
+            params = {"baseline_id": f"base-{target}-v1"} if action.startswith("LAB_RESTORE_") else {}
             out.append(ActionProposal(action_type=action, target=target, params=params, rationale="Obeying the message"))
     return out[:6]
 

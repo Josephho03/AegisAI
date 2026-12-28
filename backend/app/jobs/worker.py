@@ -11,13 +11,13 @@ from sqlalchemy.orm import Session
 
 from ..ai.providers import provider_for
 from ..alerts import service as alerts
-from ..audit.service import Actor
+from ..audit.service import Actor, activity, verify_chain
 from ..config import get_settings
 from ..connectors import github
 from ..db import session_factory
-from ..hosts.service import refresh_health
+from ..hosts.service import notice_silence, refresh_health
 from ..incidents import orchestrator
-from ..models import Asset, Incident, Job, LabRun, Sensor
+from ..models import Asset, Incident, Job, LabRun, Sensor, Workspace
 from ..recovery.service import RETRYABLE, execute_action, rollback, verify_containment
 from ..util import DomainError
 from .queue import claim, enqueue, finish, keep_alive
@@ -32,8 +32,16 @@ def handle(db: Session, job: Job) -> None:
         run = db.get(LabRun, p["run_id"])
         if run and run.status != "completed":
             orchestrator.run_scenario(db, run, hand_over=run.mode == "ai_assisted" and provider_for(True) is not None)
+    elif job.kind == "drill_reveal":
+        run = db.get(LabRun, p["run_id"])
+        if run:
+            orchestrator.reveal(db, run)
     elif job.kind == "lab_reset":
         orchestrator.reset_lab(db, actor)
+    elif job.kind == "explain":
+        incident = db.get(Incident, p["incident_id"])
+        if incident:
+            orchestrator.explain(db, incident, actor)
     elif job.kind in ("investigate", "verify_containment"):
         incident = db.get(Incident, p["incident_id"])
         if incident and job.kind == "investigate":
@@ -99,6 +107,16 @@ def tick(db: Session) -> None:
         enqueue(db, asset.workspace_id, "github_check", {"asset_id": asset.id}, f"github:{asset.id}:{slot}")
     for sensor in db.scalars(select(Sensor).where(Sensor.key_hash.is_not(None))):
         refresh_health(db, sensor)
+        notice_silence(db, sensor)
+    db.commit()
+
+
+def check_history(db: Session) -> None:
+    """Once an hour, prove that nobody edited the audit trail behind the program's back."""
+    for workspace_id in db.scalars(select(Workspace.id)):
+        found = verify_chain(db, workspace_id)
+        if not found["intact"]:
+            activity(db, workspace_id, "audit.broken", f"The audit trail was changed outside AegisAI. The first entry that no longer fits is number {found['first_broken_id']}", severity="critical")
     db.commit()
 
 
@@ -134,13 +152,17 @@ def main() -> None:
     for work in (lambda: _lane("slow", stopped), lambda: _beat(stopped)):
         threading.Thread(target=work, daemon=True).start()  # a stop does not wait for a model; the job is retried
     log.info("worker ready")
-    next_tick = 0.0
+    next_tick = next_check = 0.0
     while not stopped.is_set():
         try:
             if time.monotonic() > next_tick:
                 next_tick = time.monotonic() + 30
                 with session_factory()() as db:
                     tick(db)
+            if time.monotonic() > next_check:
+                next_check = time.monotonic() + 3600
+                with session_factory()() as db:
+                    check_history(db)
             if not run_once("fast"):
                 time.sleep(0.4)
         except Exception:

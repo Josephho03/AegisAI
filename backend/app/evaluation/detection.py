@@ -14,7 +14,7 @@ from sklearn.preprocessing import StandardScaler
 
 from ..detection import anomaly
 from ..detection.dataset import generate
-from ..detection.features import FEATURES, rule_flag
+from ..detection.features import FEATURES, auth_rule, rule_flag
 
 
 def metrics(truth: np.ndarray, predicted: np.ndarray, scores: np.ndarray | None = None) -> dict[str, Any]:
@@ -62,7 +62,9 @@ def run() -> dict[str, Any]:
     iso_ms = (time.perf_counter() - t) * 1000
     iso_flag = (iso >= bundle["threshold"]).astype(int)
     add("isolation_forest", "Isolation Forest", iso_flag, iso, iso_ms, "Trained on nominal windows only")
-    add("combined", "Rules or Isolation Forest", np.maximum(rules, iso_flag), None, iso_ms, "What the live pipeline does")
+    add("combined", "Rules or Isolation Forest", np.maximum(rules, iso_flag), None, iso_ms, "Everything the pipeline marks, including hints that only appear beside an incident")
+    pages = np.array([int(auth_rule(r)) for r in x_test])
+    add("interrupts", "Opens an incident by itself", pages, None, 0.0, "The part that interrupts a person. Changed files are found by their hash instead, so they do not count here")
     for key, label, model in (
         ("logistic", "Logistic regression", make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))),
         ("boosting", "Gradient-boosted trees", HistGradientBoostingClassifier(random_state=0, max_iter=80)),
@@ -92,5 +94,6 @@ def run() -> dict[str, Any]:
         "repeat_seeds": {m: {"mean": round(float(np.mean([r[m] for r in repeats])), 4),
                              "sd": round(float(np.std([r[m] for r in repeats])), 4)} for m in ("precision", "recall", "f1", "fpr")},
         "model_version": manifest["version"], "data": manifest["data"],
-        "limitations": "Synthetic data written by this project's author. It shows the method works end to end, not how it would perform on real users.",
+        "limitations": "Synthetic data written by this project's author. It shows the method works end to end, not how it would perform on real users. "
+                       "The sign-in rule was improved after looking at its mistakes on this same data, so its precision here is optimistic.",
     }

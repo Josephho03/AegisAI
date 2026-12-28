@@ -526,7 +526,7 @@ def test_the_public_log_benchmark_counts_what_it_says():
     assert (r["lines"], r["signin_lines"], r["signin_lines_parsed"], r["sources"], r["sources_flagged"]) == (14, 13, 13, 2, 1)
 
 
-def test_slow_guessing_is_a_known_blind_spot():
+def test_the_fast_rule_alone_does_not_see_slow_guessing():  # R-HOST-04 is there for that
     class E:
         def __init__(self, m):
             self.timestamp, self.outcome = T0 + timedelta(minutes=m), "failure"

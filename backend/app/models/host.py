@@ -27,6 +27,9 @@ class Sensor(Base):
     allow_restore: Mapped[bool] = mapped_column(Boolean, default=False)
     sources: Mapped[Json] = mapped_column(default=dict)
     last_seen: Mapped[TsNull]
+    stopped_at: Mapped[TsNull]  # it said goodbye: its owner stopped it
+    silent_since: Mapped[TsNull]  # it stopped answering without a word
+    autostart: Mapped[bool] = mapped_column(Boolean, default=False)
     scanned_at: Mapped[TsNull]
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
     inventory: Mapped[Json] = mapped_column(default=dict)  # accounts, open ports and startup items seen last

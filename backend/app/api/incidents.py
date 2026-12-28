@@ -17,6 +17,8 @@ from ..incidents.state import ACTIVE, transition
 from ..investigation.service import answer
 from ..jobs.queue import enqueue
 from ..models import (
+    ActivityEvent,
+    Asset,
     AuditEvent,
     Feedback,
     Finding,
@@ -25,6 +27,7 @@ from ..models import (
     Incident,
     IncidentEvidence,
     IncidentTransition,
+    Job,
     LabRun,
     Membership,
     Relationship,
@@ -91,11 +94,12 @@ def get_incident(incident_id: str, who: Reader, db: Db) -> dict[str, Any]:
     run = db.get(LabRun, incident.lab_run_id) if incident.lab_run_id else None
     events = incident_events(db, incident.id)
     return {
-        **incident_row(incident, names, len(events)), "identities": [row(p) for p in people], "run": row(run) if run else None,
+        **incident_row(incident, names, len(events)), "identities": [row(p) for p in people], "run": row(run, "config") if run else None,
         "transitions": [row(t) for t in db.scalars(select(IncidentTransition).where(IncidentTransition.incident_id == incident.id).order_by(IncidentTransition.id))],
         "finding": next((f for f in findings if f["status"] == "current"), None), "finding_history": len(findings),
         "plans": [plan_full(db, p) for p in plans],
         "checks": [row(c) for c in db.scalars(select(VerificationCheck).where(VerificationCheck.incident_id == incident.id).order_by(VerificationCheck.created_at, VerificationCheck.name))],
+        "explaining": db.scalar(select(Job.id).where(Job.kind == "explain", Job.payload["incident_id"].astext == incident.id, Job.status.in_(["queued", "running"])).limit(1)) is not None,
         "playbook": [{**s, "title": CATALOG[s["action_type"]].title} for s in incident.task_scope],
     }
 
@@ -105,7 +109,9 @@ def evidence(incident_id: str, who: Reader, db: Db) -> dict[str, Any]:
     incident = own_incident(db, who, incident_id)
     detections = incident_detections(db, incident.id)
     return {"events": [row(e) for e in incident_events(db, incident.id)],
-            "detections": [{**row(d), "techniques": [technique(t) for t in techniques_for(d.detector, d.explanation)]} for d in detections]}
+            "detections": [{**row(d), "techniques": [technique(t) for t in techniques_for(d.detector, d.explanation)]} for d in detections],
+            "activity": [row(a) for a in db.scalars(select(ActivityEvent).where(ActivityEvent.incident_id == incident.id).order_by(ActivityEvent.id))],
+            "systems": [{"id": a.id, "name": a.name, "type": a.asset_type} for a in db.scalars(select(Asset).where(Asset.id.in_(incident.asset_ids)).order_by(Asset.name))]}
 
 
 @router.get("/incidents/{incident_id}/audit")
@@ -183,10 +189,15 @@ def new_plan(incident_id: str, body: PlanBody, who: Investigator, db: Db) -> dic
     return plan_full(db, plan)
 
 
+class Dismissal(Reason):
+    verdict: Literal["", "false_alarm", "expected"] = ""
+
+
 @router.post("/incidents/{incident_id}/dismiss")
-def dismiss(incident_id: str, body: Reason, who: Investigator, db: Db) -> dict[str, Any]:
+def dismiss(incident_id: str, body: Dismissal, who: Investigator, db: Db) -> dict[str, Any]:
     incident = own_incident(db, who, incident_id, lock=True)
     transition(db, incident, "DISMISSED", who.actor, body.reason)
+    incident.verdict = body.verdict
     db.commit()
     return {"status": incident.status}
 
@@ -218,6 +229,7 @@ def accept(incident_id: str, body: Reason, who: Responder, db: Db) -> dict[str, 
 def reopen(incident_id: str, body: Reason, who: Investigator, db: Db) -> dict[str, Any]:
     incident = own_incident(db, who, incident_id, lock=True)
     transition(db, incident, "REOPENED", who.actor, body.reason)
+    incident.verdict = ""
     db.commit()
     return {"status": incident.status}
 

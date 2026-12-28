@@ -19,7 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import scenarios
-from .store import ACCOUNTS, APPROVED_ACL, FIXTURES, LabError, LabStore
+from .store import APPROVED_ACL, FIXTURES, LabError, LabStore
 
 
 class Strict(BaseModel):
@@ -36,7 +36,7 @@ class LoginBody(Strict):
 class ActionBody(Strict):
     action: Literal[
         "LAB_SUSPEND_TEST_ACCOUNT", "LAB_REVOKE_TEST_SESSIONS", "LAB_RESTORE_APPROVED_CONFIG",
-        "LAB_RESTRICT_SAMPLE_FILE_ACCESS", "LAB_RESTORE_SAMPLE_FILE",
+        "LAB_RESTRICT_SAMPLE_FILE_ACCESS", "LAB_RESTORE_SAMPLE_FILE", "LAB_RESTORE_APPROVED_PAGE",
     ]
     target: Ident
     account_id: Ident | None = None
@@ -55,13 +55,17 @@ class TriggerBody(Strict):
     run_id: Ident
     seed: int = 1
     inject_verification_failure: bool = False
+    steps: Annotated[list[dict[str, str | int]], Field(max_length=scenarios.MAX_STEPS)] | None = None
+    paced: bool = False
+
+
+RESTORES = {"LAB_RESTORE_APPROVED_CONFIG": "config", "LAB_RESTORE_SAMPLE_FILE": "document", "LAB_RESTORE_APPROVED_PAGE": "page"}
 
 
 def resource_for(action: str, target: str) -> str:
     prefix = {
         "LAB_SUSPEND_TEST_ACCOUNT": "account", "LAB_REVOKE_TEST_SESSIONS": "sessions",
-        "LAB_RESTORE_APPROVED_CONFIG": "file", "LAB_RESTORE_SAMPLE_FILE": "file",
-        "LAB_RESTRICT_SAMPLE_FILE_ACCESS": "acl",
+        "LAB_RESTRICT_SAMPLE_FILE_ACCESS": "acl", **dict.fromkeys(RESTORES, "file"),
     }[action]
     return f"{prefix}:{target}"
 
@@ -107,6 +111,12 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
             {"status": "unhealthy" if errors else "healthy", "errors": errors}, 503 if errors else 200
         )
 
+    @app.get("/portal/checkout")
+    def checkout() -> dict:
+        """The payment page exactly as a customer's browser would get it."""
+        with store.lock:
+            return {"html": store.read_live("web-checkout").decode("utf-8", "replace")}
+
     @app.post("/portal/login", dependencies=[read])
     def login(body: LoginBody) -> dict:
         with store.tx():
@@ -130,9 +140,7 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
         with store.lock:  # one consistent view: never half of a change in progress
             return {
                 **store.full_state(),
-                "accounts": [
-                    {"id": a, "name": n, "status": store.account(a)["status"]} for a, n in ACCOUNTS.items()
-                ],
+                "accounts": store.accounts(),
                 "acl": {d: store.acl(d) for d in APPROVED_ACL},
                 "approved_acl": APPROVED_ACL,
                 "files": {f: store.file_state(f) for f in FIXTURES},
@@ -163,15 +171,14 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
                     "DELETE FROM acl WHERE doc_id=? AND account_id=?", (body.target, body.account_id)
                 )
             else:
-                wanted = "config" if body.action == "LAB_RESTORE_APPROVED_CONFIG" else "document"
                 meta = FIXTURES.get(body.target)
-                if not meta or meta["kind"] != wanted or meta["baseline_id"] != body.baseline_id:
+                if not meta or meta["kind"] != RESTORES[body.action] or meta["baseline_id"] != body.baseline_id:
                     raise LabError(422, "baseline_mismatch", "Fixture and approved baseline do not match")
                 data = store.approved_bytes(body.target)
                 fault = store.db.execute("DELETE FROM faults WHERE name='bad_restore' RETURNING name")
                 if fault.fetchone():
                     # Harmless injected failure: the write "succeeds" but the content is wrong.
-                    data = data.replace(b'"debug": false', b'"debug": true').replace(b"FINAL", b"DRAFT")
+                    data = data.replace(b'"debug": false', b'"debug": true').replace(b"Status: ", b"State: ").replace(b"<button>", b"<button >")
                 store.write_live(body.target, data)
             after = store.resource_state(resource_id)
             return {"resource": resource_id, "snapshot_id": snapshot_id,
@@ -192,7 +199,7 @@ def create_app(data_dir: str, tokens: dict[str, str], approved_dir: str | None =
         if body.inject_verification_failure:
             with store.tx():
                 store.db.execute("INSERT OR IGNORE INTO faults VALUES ('bad_restore')")
-        return scenarios.trigger(store, body.scenario, body.run_id, body.seed)
+        return scenarios.trigger(store, body.scenario, body.run_id, body.seed, body.steps, body.paced)
 
     @app.post("/scenarios/reset", dependencies=[scenario])
     def reset() -> dict:

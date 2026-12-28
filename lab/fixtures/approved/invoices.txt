@@ -1,0 +1,8 @@
+SYNTHETIC DOCUMENT - AegisAI defensive lab
+Open invoices (fictional amounts)
+
+INV-2041   Alder and Finch     1,240.00   due in 14 days
+INV-2042   Marlow Books          310.50   due in 30 days
+INV-2043   Tide Pool Studio    2,975.00   due in 7 days
+
+Status: OPEN

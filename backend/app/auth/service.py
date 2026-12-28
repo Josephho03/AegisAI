@@ -23,6 +23,7 @@ from ..db import get_db
 from ..models import AuthSession, Membership, User, Workspace
 from ..util import DomainError, utcnow
 from . import totp
+from .sealed import unseal
 
 COOKIE = "aegis_session"
 hasher = PasswordHasher()
@@ -97,7 +98,7 @@ def _second_factor(db: Session, user: User, code: str) -> None:
     limiter.check(f"second-factor:{user.id}", 6, 300)
     locked = db.get_one(User, user.id, with_for_update=True, populate_existing=True)  # two requests cannot both spend one code
     if code.isdigit() and len(code) == 6:
-        step = totp.matching_step(user.totp_secret, code, locked.totp_last_step)
+        step = totp.matching_step(unseal(user.totp_secret), code, locked.totp_last_step)
         if step is not None:
             locked.totp_last_step = step
             return

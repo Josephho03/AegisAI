@@ -60,8 +60,9 @@ await post(`/executions/${exec}/rollback`, { reason: "Verification failed after 
 await until(async () => (await incident(failed)).status === "ROLLED_BACK");
 await reset();
 const live = await run("LAB-01", "ai_assisted");
+const now = async (p) => { await p.getByRole("button", { name: "Back to now" }).click(); await p.waitForTimeout(1500); }; // the picture opens by playing what happened
 await Promise.all([
-  shot("overview", "/overview"), shot("overview-tablet", "/overview", 1024, 768), shot("overview-phone", "/overview", 390, 844),
+  shot("overview", "/overview", 1440, 900, now), shot("overview-tablet", "/overview", 1024, 768, now), shot("overview-phone", "/overview", 390, 844),
   shot("incident-resolved", `/incidents/${files}`),
 ]);
 await Promise.all([
@@ -79,6 +80,18 @@ await until(async () => { const r = await get(`/lab/runs/${intrusion}`); return 
 const replay = (at) => async (p) => { const line = p.getByLabel("Position in the recording"); await p.waitForFunction(() => Number(document.querySelector(".scrub input")?.max) > 20); await line.fill(String(Math.round(Number(await line.getAttribute("max")) * at))); await p.getByRole("button", { name: "Continue" }).click(); await p.waitForTimeout(1500); };
 await shot("lab", `/lab?run=${intrusion}`, 1600, 960, replay(0.3));
 await shot("lab-phone", `/lab?run=${intrusion}`, 390, 844, replay(0.3));
+await reset();
+const { presets } = await get("/lab/drills"), slow = presets.find((x) => x.id === "slow");
+const { id: own } = await post("/lab/drills/custom", { steps: slow.steps, mode: "rule_only", seed: 1 });
+await until(async () => (await get(`/lab/runs/${own}`)).report);
+await shot("build-your-own", `/lab?view=build&run=${own}`, 1600, 960, async (p) => { await p.getByLabel("Position in the recording").press("End"); await p.waitForTimeout(1500); });
+await reset();
+const { id: puzzle } = await post("/lab/drills/mystery");
+await until(async () => (await get(`/lab/drills/${puzzle}`)).status === "solving");
+await shot("mystery", `/lab?view=mystery&case=${puzzle}`, 1440, 1000, async (p) => { await p.getByLabel("Position in the recording").press("End"); await p.waitForTimeout(1200); });
+await post(`/lab/drills/${puzzle}/answer`);
+await until(async () => (await get(`/lab/runs/${puzzle}`)).status === "completed");
+await reset();
 await Promise.all([
   shot("hijack-range", "/lab?view=hijack", 1440, 900, async (p) => { await p.getByRole("button", { name: "Send it to the AI" }).click(); await p.waitForTimeout(3500); }),
   shot("hunt", "/hunt?q=outcome%3Afailure"), shot("coverage", "/coverage"),

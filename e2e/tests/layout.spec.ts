@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { call, get, signIn } from "./helpers";
 
-const PAGES = ["overview", "incidents", "assets", "assets/asset-documents", "relationships", "analyst", "response", "playbooks", "policies", "lab", "lab?view=hijack", "evaluation", "reports", "audit", "settings", "hunt?q=type:auth", "rules", "rules?tab=watchlist", "coverage", "team", "wall", "wall?view=attacks"];
+const PAGES = ["overview", "incidents", "assets", "assets/asset-documents", "relationships", "analyst", "response", "playbooks", "policies", "lab", "lab?view=build", "lab?view=mystery", "lab?view=hijack", "evaluation", "reports", "audit", "settings", "hunt?q=type:auth", "rules", "rules?tab=watchlist", "coverage", "team", "wall", "wall?view=attacks"];
 
 for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["tablet", 1024, 768, false], ["phone, reduced motion", 390, 844, true]] as const) {
   test(`every page renders without errors or sideways scrolling: ${name}`, async ({ browser }) => {
@@ -48,3 +48,12 @@ for (const [name, width, height, reduced] of [["desktop", 1440, 900, false], ["t
     await context.close();
   });
 }
+
+test("the user manual opens from Settings", async ({ page }) => {
+  await signIn(page, "viewer");
+  await page.goto("/settings");
+  const link = page.getByRole("link", { name: "Open the user manual" });
+  const file = await page.request.get((await link.getAttribute("href"))!);
+  expect(file.headers()["content-type"]).toContain("application/pdf");
+  expect((await file.body()).subarray(0, 5).toString()).toBe("%PDF-");
+});

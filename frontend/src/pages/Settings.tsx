@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, finished, post } from "../api/client";
 import type { Status } from "../api/types";
-import { DEMO } from "../app/demo";
+import { asset, DEMO } from "../app/demo";
 import { useCan, useGuide, useMe } from "../app/session";
 import { useAct } from "../components/ActionCard";
 import { PasswordForm, Security } from "../components/Security";
 import { Chip, Load, PageHead } from "../components/ui";
-import { Play } from "lucide-react";
+import { BookOpen, Play } from "lucide-react";
 import { sentence } from "../utils/format";
 
 type Drift = { status: string; samples?: number; needed?: number; reason?: string; features?: { feature: string; label: string; psi: number }[] };
@@ -16,7 +16,8 @@ export function SettingsPage() {
   const me = useMe(), admin = useCan("admin"), test = useAct("Your channel accepted the test alert. Have a look."), guide = useGuide(), q = useQuery({ queryKey: ["status"], queryFn: () => api<Status>("/settings/status"), refetchInterval: 15_000 }), drift = useQuery({ queryKey: ["drift"], queryFn: () => api<Drift>("/drift") });
   return <><PageHead title="Settings">Service health and configuration. Secrets live in the server environment and are never shown here.</PageHead><Load q={q} height={420}>{(s) => <div className="grid">
     <div className="stack l c7">
-    <section className="card stack"><h2>Interactive guide</h2><p className="muted">Work through one practice incident, then take a short tour of the screen. It opened when you first signed in, and you can play it as often as you like.</p><div><button className="btn primary" onClick={guide}><Play size={15} aria-hidden />Play the guide</button></div></section>
+    <section className="card stack"><h2>Learn AegisAI</h2><p className="muted">Work through one practice incident, then take a short tour of the screen. It opened when you first signed in, and you can play it as often as you like.</p><div><button className="btn primary" onClick={guide}><Play size={15} aria-hidden />Play the guide</button></div>
+      <p className="muted">The user manual explains every page in plain words, and how to protect your own computer step by step.</p><div><a className="btn" href={asset("AegisAI-User-Manual.pdf")} target="_blank" rel="noreferrer"><BookOpen size={15} aria-hidden />Open the user manual</a></div></section>
     {!DEMO && <Security />}
     <section className="card stack"><h2>Services</h2><ul className="stack">{([["Database", s.database], ["Lab", s.lab], ["Job queue", s.queue], ["Anomaly model", s.anomaly_model]] as const).map(([name, v]) => <li key={name} className="row between"><span>{name}<br /><span className="small muted">{v.detail}</span></span><Chip tone={v.ok ? "good" : "bad"}>{v.ok ? "Working" : "Needs attention"}</Chip></li>)}</ul></section>
     <section className="card stack"><div className="row between"><h2>Model drift</h2>{drift.data && <Chip tone={drift.data.status === "stable" ? "good" : drift.data.status === "shifted" ? "bad" : "warn"}>{sentence(drift.data.status)}</Chip>}</div><Load q={drift} height={120}>{(d) => <><p className="muted">{DRIFT[d.status]} {d.samples !== undefined && `${d.samples} windows from the last 7 days.`}</p>{d.features && <table><thead><tr><th style={{ paddingLeft: 0 }}>Feature</th><th className="num">Stability index</th></tr></thead><tbody>{d.features.slice(0, 5).map((f) => <tr key={f.feature}><td style={{ paddingLeft: 0 }}>{sentence(f.label)}</td><td className="num">{f.psi.toFixed(3)}</td></tr>)}</tbody></table>}<p className="small faint">Above 0.10 is worth watching. Above 0.25 is a clear shift.</p></>}</Load></section></div>

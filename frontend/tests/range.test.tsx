@@ -1,11 +1,13 @@
-import { act, cleanup, fireEvent, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { server, session, show } from "./helpers";
-import type { Activity, Detection, Ev, LabRunDetail } from "../src/api/types";
+import type { Activity, Detection, Ev, LabRunDetail, Scenarios } from "../src/api/types";
 import { Rules } from "../src/pages/Rules";
+import { Build } from "../src/range/Build";
 import { project, Scene, type View } from "../src/range/engine";
 import { HoldButton } from "../src/range/HoldButton";
+import { Library } from "../src/range/Library";
 import { bearing, Radar } from "../src/range/radar";
 import { usePlayback } from "../src/range/playback";
 import { type Beat, scene, story } from "../src/range/story";
@@ -13,6 +15,7 @@ import { type Beat, scene, story } from "../src/range/story";
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
+  Element.prototype.scrollTo = () => {}; // jsdom has no layout to scroll
 });
 beforeEach(() => { session.permissions = ["read", "investigate", "respond", "admin"]; });
 afterEach(() => { vi.useRealTimers(); cleanup(); });
@@ -20,7 +23,7 @@ afterEach(() => { vi.useRealTimers(); cleanup(); });
 const event = (id: string, extra: Partial<Ev> = {}): Ev => ({ id, timestamp: "2026-01-01T10:00:00Z", received_at: "", event_type: "auth", action: "login", outcome: "failure", asset_id: "asset-identity", identity_id: "acct-devin", source: "lab", source_type: "lab", content_hash: "", fields: { device: "unrecognized-device" }, ...extra });
 const step = (id: number, kind: string, message: string, status?: string): Activity => ({ id, kind, message, incident_id: "inc_1", lab_run_id: "run_1", at: "2026-01-01T10:00:02Z", data: status ? { status } : {} });
 const detection = { id: "det_1", detector: "R-AUTH-01", title: "Many failed sign-ins followed by success", event_ids: ["e1", "e2"], created_at: "2026-01-01T10:00:01Z", asset_id: "asset-identity", techniques: [{ id: "T1110.001", framework: "ATT&CK", name: "Password Guessing", tactics: ["credential-access"], url: "#" }] } as unknown as Detection;
-const incident = { id: "inc_1", ref: "INC-0001", status: "AWAITING_APPROVAL", title: "x", incident_type: "account_compromise", severity: "high" };
+const incident = { id: "inc_1", ref: "INC-0001", status: "AWAITING_APPROVAL", title: "x", incident_type: "account_compromise", severity: "high", asset_ids: ["asset-identity"] };
 const run = (extra: Partial<LabRunDetail> = {}) => ({ id: "run_1", scenario: "LAB-01", status: "completed", incidents: [incident], events: [event("e1"), event("e2", { outcome: "success" })], detections: [detection],
   timeline: [step(1, "incident.created", "INC-0001 opened: x"), step(2, "incident.status", "INC-0001: Waiting", "AWAITING_APPROVAL")], ...extra } as unknown as LabRunDetail);
 
@@ -32,7 +35,7 @@ test("the attack story shows only what was recorded, in order", () => {
 
 test("a target is not drawn as safe until the incident is proven resolved", () => {
   const beats = story(run({ timeline: [...run().timeline, step(3, "incident.status", "INC-0001: Running", "EXECUTING"), step(4, "incident.status", "INC-0001: Checking", "VERIFYING"), step(5, "incident.status", "INC-0001: Proven", "RESOLVED")] }), null);
-  const looks = beats.map((_, i) => scene(beats, i + 1).looks.identity);
+  const looks = beats.map((_, i) => scene(beats, i + 1).looks["asset-identity"]);
   expect(looks).toEqual([undefined, "hit", "hit", "hit", "hit", "busy", "busy", "safe"]);
   expect(scene(beats, 1).techniques).toEqual([]);
   expect(scene(beats, 3).techniques.map((t) => t.id)).toEqual(["T1110.001"]);
@@ -41,20 +44,20 @@ test("a target is not drawn as safe until the incident is proven resolved", () =
 test("a document is not called altered before the change is recorded", () => {
   const read = { ...run().events[1]!, id: "r", event_type: "document", action: "read", asset_id: "asset-documents", fields: { resource: "doc-payroll", device: "unrecognized-device" } }, change = { ...read, id: "c", event_type: "integrity", action: "check", outcome: "mismatch" as const };
   const beats = story(run({ events: [read, change] }), null);
-  expect([scene(beats, 1).looks.documents, scene(beats, 1).altered.has("documents")]).toEqual(["hit", false]);
-  expect(scene(beats, 2).altered.has("documents")).toBe(true);
+  expect([scene(beats, 1).looks["asset-documents"], scene(beats, 1).altered.has("asset-documents")]).toEqual(["hit", false]);
+  expect(scene(beats, 2).altered.has("asset-documents")).toBe(true);
 });
 
 test("a place that was only read is safe again when the way in is closed, and not before", () => {
   const read = { ...run().events[1]!, id: "r", event_type: "file_access", action: "read", asset_id: "asset-documents", fields: { resource: "doc-payroll", device: "unrecognized-device" } };
   const beats = story(run({ events: [...run().events, read], timeline: [...run().timeline, step(3, "incident.status", "INC-0001: Proven", "RESOLVED")] }), null);
-  expect(scene(beats, beats.length - 1).looks.documents).toBe("hit");
-  expect(scene(beats, beats.length).looks).toEqual({ identity: "safe" });
+  expect(scene(beats, beats.length - 1).looks["asset-documents"]).toBe("hit");
+  expect(scene(beats, beats.length).looks).toEqual({ "asset-identity": "safe" });
 });
 
 test("a repair that failed its checks goes back to looking compromised", () => {
   const beats = story(run({ timeline: [step(1, "incident.status", "INC-0001: Checking", "VERIFYING"), step(2, "incident.status", "INC-0001: Failed", "ROLLBACK_PENDING")] }), null);
-  expect(scene(beats, beats.length).looks.identity).toBe("hit");
+  expect(scene(beats, beats.length).looks["asset-identity"]).toBe("hit");
 });
 
 test("nearer things are drawn larger, and dragging cannot turn the scene upside down", () => {
@@ -113,4 +116,25 @@ test("someone who jumped to the end stays there while the run is still being rec
   act(() => result.current.seek(2));
   rerender({ b: beats(12) });
   expect(result.current.at).toBe(2);
+});
+
+const attacks = { items: ["LAB-05", "LAB-06"].map((id) => ({ id, title: `Title of ${id}`, asset: "", effect: "", response: "", verification: "", can_fail: false, busy: null, techniques: [], group: "Website", stages: 1, case: "", case_url: "", nodes: ["documents"], beaten: false })), state: null, error: "", mystery: null, modes: [{ id: "rule_only", label: "Rules", detail: "" }, { id: "ai_assisted", label: "AI-assisted", detail: "" }] } as unknown as Scenarios;
+test("an opened recording brings its own attack along, so the launch button names what is on the screen", async () => {
+  const recorded = { ...run(), scenario: "LAB-06", mode: "ai_assisted", seed: 1 };
+  server({ "GET /lab/runs": { items: [recorded] }, "GET /lab/runs/run_1": recorded });
+  show(<Library d={attacks} tabs={null} />, "/lab?run=run_1");
+  expect(await screen.findByRole("button", { name: /Launch LAB-06/ })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: /LAB-05/ })); // a choice of one's own wins
+  expect(await screen.findByRole("button", { name: /Launch LAB-05/ })).toBeTruthy();
+});
+
+test("a custom attack opened from its address shows its own plan, and can still be changed", async () => {
+  const move = { id: "guess", label: "Guess a password", detail: "", node: "identity", params: [{ name: "tries", min: 1, max: 40, start: 12, unit: "tries" }] };
+  const recorded = { ...run(), scenario: "CUSTOM", mode: "rule_only", seed: 1, steps: [{ move: "guess", tries: 33 }], report: null };
+  server({ "GET /lab/drills": { moves: [move], presets: [{ id: "p", name: "First plan", why: "", steps: [{ move: "guess", tries: 7 }] }], max_steps: 6, choices: [], hint_cost: 10, responses: [], open: null, ranks: [], board: {} }, "GET /lab/runs": { items: [recorded] }, "GET /lab/runs/run_1": recorded });
+  show(<Build d={attacks} tabs={null} />, "/lab?view=build&run=run_1");
+  const dial = await screen.findByRole("slider", { name: "Guess a password: tries" });
+  await waitFor(() => expect(dial).toHaveProperty("value", "33"));
+  fireEvent.change(dial, { target: { value: "20" } });
+  expect(screen.getByRole("slider", { name: "Guess a password: tries" })).toHaveProperty("value", "20");
 });

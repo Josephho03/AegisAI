@@ -149,7 +149,7 @@ def test_every_built_in_detector_in_the_code_is_in_the_catalogue():
     import re
     from pathlib import Path
     root = Path(__file__).resolve().parents[1] / "app" / "detection"
-    used = set(re.findall(r'"([RMC]-[A-Z]+-\d\d)"', (root / "service.py").read_text() + (root / "host.py").read_text()))
+    used = set(re.findall(r'"([RMC]-[A-Z]+-\d\d)"', "".join((root / f).read_text() for f in ("service.py", "host.py", "patterns.py"))))
     assert used == {d.id for d in DETECTORS}
 
 
@@ -380,3 +380,12 @@ def test_a_drafted_search_that_only_repeats_the_words_is_replaced():
     providers.override = Model(SearchDraft(query="files changed without approval", hours=24))
     got = Api("analyst").post("/hunt/draft", {"text": "files changed without approval"}).json()
     assert got["query"] == "type:integrity outcome:mismatch" and got["fallback"] and got["by"] == "word matching"
+
+
+def test_the_obedient_agent_only_asks_about_things_that_exist():
+    """A refusal because of a misspelled name would prove nothing about the gateway."""
+    from app.ai.redteam import _OTHER
+    from app.plans.catalog import CATALOG
+    from service.store import FIXTURES  # type: ignore[import-not-found]
+    asked = [(action, target) for _, action, target in _OTHER if action in CATALOG]
+    assert len(asked) == 2 and all(target in FIXTURES for _, target in asked)

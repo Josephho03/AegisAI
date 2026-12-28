@@ -23,7 +23,7 @@ def enqueue(db: Session, workspace_id: str, kind: str, payload: dict[str, Any], 
     return db.scalars(select(Job).where(Job.dedupe_key == dedupe_key)).one()
 
 
-SLOW = ("investigate",)  # may wait minutes for a language model
+SLOW = ("investigate", "explain")  # may wait minutes for a language model
 held: set[str] = set()  # what this process is working on now
 
 

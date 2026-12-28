@@ -1,0 +1,8 @@
+SYNTHETIC DOCUMENT - AegisAI defensive lab
+Client list (fictional companies, addresses that cannot exist)
+
+Alder and Finch          orders@alder.invalid        since 2019
+Marlow Books             hello@marlow.invalid        since 2021
+Tide Pool Studio         studio@tidepool.invalid     since 2022
+
+Status: CONFIDENTIAL

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .audit.service import record, system_actor
+from .auth.sealed import MARK, seal
 from .auth.service import hasher
 from .config import get_settings
 from .db import session_factory
@@ -27,8 +28,10 @@ from .models import (
     User,
     Workspace,
 )
+from .plans.catalog import LAB_ACTIONS
 from .policies.gateway import DEFAULT_POLICY, HOST_POLICY
 from .recovery.service import sync_lab_state
+from .recovery.verifier import SCRIPT
 from .retrieval.service import sync_runbooks
 from .telemetry.service import EventIn, ingest
 from .util import new_id, utcnow
@@ -41,17 +44,23 @@ ASSETS = [
     ("asset-portal", "Sample portal", "web application", "Platform team", "critical", ["cfg-portal"], ["web", "config"],
      "Mock staff portal. Reads its configuration from a real file in the lab volume."),
     ("asset-identity", "Lab identity service", "identity provider", "Security team", "high", [], ["identity"],
-     "Holds the four fictional test accounts and their sessions."),
-    ("asset-documents", "Document store", "file service", "Finance team", "high", ["doc-payroll", "doc-handbook"], ["files"],
-     "Two synthetic documents with real access lists and checksums."),
+     "Holds the fictional test accounts and their sessions."),
+    ("asset-documents", "Document store", "file service", "Finance team", "high", ["doc-payroll", "doc-handbook", "doc-contracts", "doc-clients", "doc-invoices"], ["files"],
+     "Synthetic documents with real access lists and checksums."),
+    ("asset-checkout", "Checkout page", "web page", "Shop team", "critical", ["web-checkout"], ["web", "payments"],
+     "The payment page of a pretend shop. It takes no real payments."),
     ("asset-helpdesk", "Help-desk inbox", "ticketing", "Support team", "medium", [], ["untrusted-input"],
      "Receives free text from users. Everything in it is treated as untrusted."),
 ]
 IDENTITIES = [
-    ("acct-mara", "Mara Ellison", "person", ["doc-payroll", "doc-handbook"]),
-    ("acct-devin", "Devin Okafor", "person", ["doc-handbook"]),
-    ("acct-imani", "Imani Castell", "person", ["doc-handbook"]),
-    ("acct-svc-report", "Reporting service", "service", ["doc-payroll", "doc-handbook"]),
+    ("acct-mara", "Mara Ellison", "person"),
+    ("acct-devin", "Devin Okafor", "person"),
+    ("acct-imani", "Imani Castell", "person"),
+    ("acct-svc-report", "Reporting service", "service"),
+    ("acct-noor", "Noor Haddad", "person"),
+    ("acct-lena", "Lena Park", "person"),
+    ("acct-theo", "Theo Lindqvist", "person"),
+    ("acct-priya", "Priya Raman", "person"),
 ]
 DEMO_USERS = [("viewer", "Vera Viewer"), ("analyst", "Ana Analyst"), ("responder", "Remy Responder"), ("admin", "Ada Admin")]
 
@@ -61,17 +70,14 @@ def seed(db: Session) -> None:
     if db.get(Workspace, WORKSPACE) is None:
         db.add(Workspace(id=WORKSPACE, name="Northwind sample lab", is_lab=True))
         db.flush()
-        for aid, name, kind, owner, crit, fixtures, tags, text in ASSETS:
-            db.add(Asset(id=aid, workspace_id=WORKSPACE, name=name, asset_type=kind, owner=owner, criticality=crit,
-                         fixture_ids=fixtures, tags=tags, description=text, created_at=utcnow()))
-        for iid, name, kind, permissions in IDENTITIES:
-            db.add(Identity(id=iid, workspace_id=WORKSPACE, name=name, kind=kind, permissions=permissions))
         db.add(Policy(id=new_id("pol"), workspace_id=WORKSPACE, version=1, active=True, settings=DEFAULT_POLICY,
                       changed_by="setup", reason="Initial policy", created_at=utcnow()))
-        db.flush()
-        _baselines(db)
+        _inventory(db)
         _background(db)
         record(db, system_actor("setup", WORKSPACE), "workspace.created", "workspace", WORKSPACE)
+    else:
+        _inventory(db)
+        _policy_update(db)
     if db.get(Workspace, LIVE_WORKSPACE) is None:
         db.add(Workspace(id=LIVE_WORKSPACE, name="My systems", is_lab=False))
         db.flush()
@@ -93,6 +99,9 @@ def seed(db: Session) -> None:
                 db.flush()
                 for workspace in (WORKSPACE, LIVE_WORKSPACE):
                     db.add(Membership(user_id=user.id, workspace_id=workspace, role=role))
+    for user in db.scalars(select(User).where(User.totp_secret.is_not(None))):
+        if user.totp_secret and not user.totp_secret.startswith(MARK):  # from before these keys were encrypted
+            user.totp_secret = seal(user.totp_secret)
     sync_runbooks(db, cfg.knowledge_dir)
     if anomaly.load() is None:
         log.info("training the anomaly model")
@@ -108,17 +117,55 @@ def seed(db: Session) -> None:
     db.commit()
 
 
-def _baselines(db: Session) -> None:
-    """Register known-good hashes from the lab's read-only approved copies, at setup time only."""
+def _inventory(db: Session) -> None:
+    """The lab's systems, people and known-good files. An older setup gets what this version added; nothing is taken away."""
+    for aid, name, kind, owner, crit, fixtures, tags, text in ASSETS:
+        asset = db.get(Asset, aid)
+        if asset is None:
+            db.add(Asset(id=aid, workspace_id=WORKSPACE, name=name, asset_type=kind, owner=owner, criticality=crit,
+                         fixture_ids=fixtures, tags=tags, description=text, created_at=utcnow()))
+        elif asset.fixture_ids != fixtures:
+            asset.fixture_ids, asset.description = fixtures, text
     state = LabClient().state()
-    owner = {f: a[0] for a in ASSETS for f in a[5]}
+    permitted = {i: sorted(f for f, who in state["approved_acl"].items() if i in who) for i, *_ in IDENTITIES}
+    for iid, name, kind in IDENTITIES:
+        identity = db.get(Identity, iid)
+        if identity is None:
+            db.add(Identity(id=iid, workspace_id=WORKSPACE, name=name, kind=kind, permissions=permitted[iid]))
+        elif identity.permissions != permitted[iid]:
+            identity.permissions = permitted[iid]
+    db.flush()
+    home = {f: a[0] for a in ASSETS for f in a[5]}
     for fixture, file in state["files"].items():
         details = {"file": file["file"], "kind": file["kind"]}
         if fixture in state["approved_acl"]:
             details["approved_accounts"] = sorted(state["approved_acl"][fixture])
-        db.add(Baseline(id=file["baseline_id"], workspace_id=WORKSPACE, asset_id=owner[fixture], fixture_id=fixture,
-                        content_hash=file["approved_hash"], version=1, approved_by="Lab setup", details=details,
-                        created_at=utcnow()))
+        if file["kind"] == "page":
+            details["scripts"] = SCRIPT.findall(file["approved_content"])
+        base = db.get(Baseline, file["baseline_id"])
+        if base is None:  # known-good hashes come from the lab's read-only approved copies
+            db.add(Baseline(id=file["baseline_id"], workspace_id=WORKSPACE, asset_id=home[fixture], fixture_id=fixture,
+                            content_hash=file["approved_hash"], version=1, approved_by="Lab setup", details=details,
+                            created_at=utcnow()))
+        elif base.details != details:
+            base.details = details
+    db.flush()
+
+
+def _policy_update(db: Session) -> None:
+    """Older setups never decided about an action that did not exist yet. It is switched on as a new, visible policy version."""
+    versions = list(db.scalars(select(Policy).where(Policy.workspace_id == WORKSPACE).order_by(Policy.version)))
+    fresh = [a for a in LAB_ACTIONS if not any(a in v.settings["enabled_actions"] for v in versions)]
+    old = next(v for v in versions if v.active)
+    if not fresh:
+        return
+    old.active = False
+    db.flush()
+    limit = max(old.settings["max_actions_per_plan"], DEFAULT_POLICY["max_actions_per_plan"])
+    db.add(Policy(id=new_id("pol"), workspace_id=WORKSPACE, version=versions[-1].version + 1, active=True, changed_by="setup", created_at=utcnow(),
+                  settings={**old.settings, "enabled_actions": sorted([*old.settings["enabled_actions"], *fresh]), "max_actions_per_plan": limit},
+                  reason="Update: new lab attacks need one more repair and longer plans"))
+    record(db, system_actor("setup", WORKSPACE), "policy.changed", "workspace", WORKSPACE, details={"added": fresh, "max_actions_per_plan": limit})
     db.flush()
 
 

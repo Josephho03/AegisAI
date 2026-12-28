@@ -25,6 +25,7 @@ from ..models import (
     Event,
     Identity,
     Incident,
+    IncidentEvidence,
     Indicator,
     SavedHunt,
 )
@@ -124,15 +125,30 @@ def _hits(db: Any, workspace_id: str, days: int = 30) -> tuple[Counter[str], dic
     return Counter({d: n for d, n, _ in rows}), {d: at.isoformat() for d, _, at in rows}
 
 
+def _quality(db: Any, workspace_id: str) -> dict[str, dict[str, int]]:
+    """What people decided about the incidents each detector took part in. Only their verdicts count, so this never guesses."""
+    out: dict[str, dict[str, int]] = defaultdict(lambda: {"incidents": 0, "false_alarms": 0, "expected": 0})
+    rows = db.execute(select(Detection.detector, Incident.verdict, func.count(func.distinct(Incident.id))).select_from(Incident)
+                      .join(IncidentEvidence, IncidentEvidence.incident_id == Incident.id).join(Detection, Detection.id == IncidentEvidence.ref_id)
+                      .where(Incident.workspace_id == workspace_id, Incident.is_benchmark.is_(False), IncidentEvidence.ref_type == "detection")
+                      .group_by(Detection.detector, Incident.verdict)).all()
+    for detector, verdict, count in rows:
+        out[detector]["incidents"] += count
+        if verdict in ("false_alarm", "expected"):
+            out[detector]["false_alarms" if verdict == "false_alarm" else "expected"] += count
+    return out
+
+
 @router.get("/rules")
 def rules(who: Reader, db: Db) -> dict[str, Any]:
     hits, last = _hits(db, who.workspace_id)
+    quality = _quality(db, who.workspace_id)
     scope = "lab" if who.is_lab else "live"
     own = db.scalars(select(DetectionRule).where(DetectionRule.workspace_id == who.workspace_id).order_by(DetectionRule.number))
     return {
-        "built_in": [{**d.__dict__, "techniques": [technique(t) for t in d.techniques], "hits": hits[d.id], "last_hit": last.get(d.id)} for d in DETECTORS if d.scope == scope],
+        "built_in": [{**d.__dict__, "techniques": [technique(t) for t in d.techniques], "hits": hits[d.id], "last_hit": last.get(d.id), "quality": quality[d.id]} for d in DETECTORS if d.scope == scope],
         "own": [{**row(r), "ref": f"U-{r.number:03d}", "technique_info": technique(r.technique) if r.technique else None,
-                 "hits": hits[f"U-{r.number:03d}"], "last_hit": last.get(f"U-{r.number:03d}")} for r in own],
+                 "hits": hits[f"U-{r.number:03d}"], "last_hit": last.get(f"U-{r.number:03d}"), "quality": quality[f"U-{r.number:03d}"]} for r in own],
         "techniques": [{"id": k, "name": v["name"]} for k, v in catalogue()["techniques"].items()], "groups": GROUPS, "opens_incidents": not who.is_lab}
 
 

@@ -13,6 +13,7 @@ x-env: &env
   AEGIS_DATABASE_URL: postgresql+psycopg://aegis:${POSTGRES_PASSWORD:?run make setup}@postgres:5432/aegis
   AEGIS_LAB_URL: http://lab:9000
   AEGIS_LAB_READ_TOKEN: ${LAB_READ_TOKEN:?run make setup}
+  AEGIS_SECRET_KEY: ${AEGIS_SECRET_KEY:-}
   AEGIS_DEMO_MODE: ${AEGIS_DEMO_MODE:-false}
   AEGIS_DEMO_PASSWORD: ${AEGIS_DEMO_PASSWORD:-}
   AEGIS_ALLOWED_ORIGINS: ${AEGIS_ALLOWED_ORIGINS:-http://localhost:${WEB_PORT:-8080},http://127.0.0.1:${WEB_PORT:-8080}}
@@ -47,6 +48,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U aegis -d aegis"], interval: 3s, timeout: 3s, retries: 20 }
+    restart: unless-stopped # every service comes back by itself when Docker starts again, for example after a reboot
 
   lab:
     build: ./lab
@@ -60,6 +62,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 256m
     pids_limit: 64
+    restart: unless-stopped
 
   migrate:
     <<: *backend
@@ -76,6 +79,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: { migrate: { condition: service_completed_successfully } }
     healthcheck: { test: ["CMD", "python", "-c", "import urllib.request as u;u.urlopen('http://localhost:8000/api/health')"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
 
   worker:
     <<: *backend
@@ -96,6 +100,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
 
 networks:
   data: { internal: true }

@@ -1,0 +1,8 @@
+SYNTHETIC DOCUMENT - AegisAI defensive lab
+Supplier contracts (fictional companies)
+
+Harbor Freight Lines     renews 1 March     12 months notice
+Pine Street Cleaning     renews 1 June      1 month notice
+Bluebird Catering        renews 1 August    3 months notice
+
+Status: SIGNED

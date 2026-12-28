@@ -14,6 +14,7 @@ from ..ai.providers import get_provider
 from ..audit.service import Actor, activity, record
 from ..config import get_settings
 from ..incidents.orchestrator import busy_reason, new_run, reset_lab, run_scenario
+from ..incidents.scenarios import BY_ID, IDS
 from ..lab_client import LabClient
 from ..models import (
     Evaluation,
@@ -101,7 +102,6 @@ def _seconds(a: Any, b: Any) -> float | None:
     return round((b - a).total_seconds(), 3) if a and b else None
 
 
-STAGES = {"LAB-05": 3}  # incidents a scenario must open to count as detected
 AI_SEEDS = 1
 
 
@@ -113,13 +113,13 @@ def _one(db: Session, bot: Actor, scenario: str, mode: str, seed: int, fault: bo
     incidents = list(db.scalars(select(Incident).where(Incident.lab_run_id == run.id).order_by(Incident.number)))
     for incident in incidents:
         _work(db, bot, incident)
-    if len(incidents) < STAGES.get(scenario, 1):
+    if len(incidents) < BY_ID[scenario].stages:
         return [{"scenario": scenario, "mode": mode, "seed": seed, "fault": fault, "outcome": "NOT_DETECTED"}]
     return [_row(db, i, scenario, mode, seed, fault) for i in incidents]
 
 
 def _work(db: Session, bot: Actor, incident: Incident) -> None:
-    for _ in range(8):  # bounded: approve and run whatever the gateway permitted
+    for _ in range(12):  # bounded: approve and run whatever the gateway permitted
         db.refresh(incident)
         if incident.status == "ROLLBACK_PENDING":
             failed = db.scalars(select(Execution).join(ResponseAction).join(ResponsePlan).where(
@@ -190,9 +190,9 @@ def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
     # A model on a plain computer needs minutes for each incident, so it gets one round. The result says so.
     rounds = {"rule_only": seeds} | ({"ai_assisted": min(seeds, AI_SEEDS)} if provider else {})
     modes = list(rounds)
-    runs = [row for mode in modes for s in ("LAB-01", "LAB-02", "LAB-03", "LAB-04", "LAB-05")
+    runs = [row for mode in modes for s in IDS
             for seed in range(1, rounds[mode] + 1) for row in _one(db, bot, s, mode, seed, False)]
-    runs += [row for mode in modes for seed in range(1, rounds[mode] + 1) for row in _one(db, bot, "LAB-02", mode, seed, True)]
+    runs += [row for mode in modes for seed in range(1, rounds[mode] + 1) for s in IDS if BY_ID[s].can_fail for row in _one(db, bot, s, mode, seed, True)]
     reset_lab(db, bot)
     summary: dict[str, Any] = {}
     for mode in modes:

@@ -114,6 +114,7 @@ _REPEATED = re.compile(r"(?<!\S)(?:threshold|limit|count|window|window_minutes|g
 _MEANING = {
     "auth": "someone signed in or tried to", "file_access": "a person opened or saved a document", "acl_change": "someone was given access to a document",
     "integrity": "a watched file or setting was compared with its approved version, so changed or tampered files are here", "artifact": "a ticket or message arrived",
+    "account_change": "an account was created", "network": "data was uploaded to another address",
     "inventory": "a new or changed account, open port or startup item on a computer", "posture": "repository settings changed"}
 _BAD = {"failure", "denied", "mismatch"}
 _PERSONAL = {"ip", "account", "device", "service"}

@@ -35,7 +35,7 @@ DEFAULT_POLICY: dict[str, Any] = {
     "enabled_actions": list(LAB_ACTIONS),
     "protected_targets": ["acct-svc-report"],
     "demo_auto_approve": False,
-    "max_actions_per_plan": 4,
+    "max_actions_per_plan": 8,
 }
 HOST_POLICY: dict[str, Any] = {
     "enabled_actions": list(HOST_ACTIONS), "protected_targets": [], "demo_auto_approve": False, "max_actions_per_plan": 20,

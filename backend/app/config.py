@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     demo_mode: bool = False
     demo_password: str = ""
     secure_cookies: bool = False
+    secret_key: str = ""  # encrypts two-step keys in the database
     allowed_origins: str = "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"
     session_hours: int = 8
     max_body_bytes: int = 256_000

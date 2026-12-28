@@ -12,12 +12,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..audit.service import Actor, activity, record
-from ..models import Asset, Baseline, HostFile, Identity, Sensor
+from ..models import Asset, Baseline, HostFile, Identity, Incident, Sensor
 from ..telemetry.service import EventIn
 from ..util import DomainError, digest, new_id, plural, utcnow
 from . import inventory
 
 ONLINE = timedelta(seconds=90)
+SILENT = timedelta(minutes=3)
 ENROLL_TTL = timedelta(minutes=30)
 MAX_FILES = 4000
 
@@ -82,6 +83,7 @@ class Heartbeat(BaseModel):
     version: str = Field(max_length=20)
     folders: list[str] = Field(max_length=50)
     allow_restore: bool
+    autostart: bool = False  # sensors before 1.2 do not say
     sources: dict[str, str] = Field(max_length=5)
 
 
@@ -113,12 +115,36 @@ def heartbeat(db: Session, sensor: Sensor, body: Heartbeat) -> None:
         record(db, who, "sensor.settings", "sensor", sensor.id, details={"before": before, "after": after})
     for name, value in body.model_dump().items():
         setattr(sensor, name, value)
+    if sensor.silent_since:
+        gone = plural(max(1, round((utcnow() - sensor.silent_since).total_seconds() / 60)), "minute")
+        activity(db, sensor.workspace_id, "sensor", f"{_name(db, sensor)} answers again after {gone} of silence")
+    sensor.stopped_at = sensor.silent_since = None
     if before["folders"] != body.folders:
         # A folder that is no longer watched is not a deleted folder.
         for f in db.scalars(select(HostFile).where(HostFile.sensor_id == sensor.id)):
             if not any(f.path.startswith((d.rstrip("/\\") + "/", d.rstrip("/\\") + "\\")) for d in body.folders):
                 db.delete(f)
     refresh_health(db, sensor)
+
+
+def _name(db: Session, sensor: Sensor) -> str:
+    asset = db.get(Asset, sensor.asset_id)
+    return asset.name if asset else "A computer"
+
+
+def goodbye(db: Session, sensor: Sensor) -> None:
+    """Its owner closed it. Without this message, silence would look the same as someone switching the sensor off."""
+    sensor.stopped_at = utcnow()
+    record(db, Actor(f"sensor:{sensor.id}", "sensor", sensor.workspace_id), "sensor.stopped", "sensor", sensor.id)
+    activity(db, sensor.workspace_id, "sensor", f"The sensor on {_name(db, sensor)} was closed. That computer is not watched until it starts again")
+
+
+def notice_silence(db: Session, sensor: Sensor) -> None:
+    if sensor.revoked or sensor.stopped_at or sensor.silent_since or sensor.last_seen is None or sensor.last_seen > utcnow() - SILENT:
+        return
+    sensor.silent_since = sensor.last_seen
+    record(db, Actor("worker", "system", sensor.workspace_id), "sensor.silent", "sensor", sensor.id)
+    activity(db, sensor.workspace_id, "sensor", f"{_name(db, sensor)} went silent without saying goodbye. A closed laptop looks like this, and so does someone ending the sensor")
 
 
 def account_id(sensor: Sensor, user: str) -> str:
@@ -245,6 +271,15 @@ def view(db: Session, sensor: Sensor) -> dict[str, Any]:
     state = "revoked" if sensor.revoked else "waiting" if sensor.key_hash is None else "online" if is_online(sensor) else "offline"
     stamp: datetime | None = sensor.last_seen
     return {"id": sensor.id, "asset_id": sensor.asset_id, "name": asset.name if asset else "", "state": state, "platform": sensor.platform,
-            "version": sensor.version, "folders": sensor.folders, "allow_restore": sensor.allow_restore, "sources": sensor.sources,
+            "version": sensor.version, "folders": sensor.folders, "allow_restore": sensor.allow_restore, "autostart": sensor.autostart,
+            "stopped_at": sensor.stopped_at.isoformat() if sensor.stopped_at else None, "silent_since": sensor.silent_since.isoformat() if sensor.silent_since else None, "sources": sensor.sources,
             "last_seen": stamp.isoformat() if stamp else None, "health": asset.health if asset else "unknown", "counts": counts(db, sensor),
-            "inventory": {k: v for k, v in inventory.view(sensor).items() if k != "items"}}
+            "inventory": {k: v for k, v in inventory.view(sensor).items() if k != "items"}, "tried": _tried(db, sensor)}
+
+
+def _tried(db: Session, sensor: Sensor) -> dict[str, Any] | None:
+    """The changed file that went all the way to a proven repair, or else the latest one. Shown as the last step of setting a computer up."""
+    mine = (Incident.workspace_id == sensor.workspace_id, Incident.incident_type == "host_file_change", Incident.asset_ids.contains([sensor.asset_id]))
+    found = db.scalar(select(Incident).where(*mine, Incident.status == "RESOLVED").order_by(Incident.created_at.desc()).limit(1)) or \
+        db.scalar(select(Incident).where(*mine).order_by(Incident.created_at.desc()).limit(1))
+    return {"id": found.id, "ref": f"INC-{found.number:04d}", "status": found.status} if found else None

@@ -81,6 +81,7 @@ class LabRun(Base):
     mode: Mapped[str] = mapped_column(String(20))
     seed: Mapped[int]
     inject_failure: Mapped[bool] = mapped_column(Boolean, default=False)
+    config: Mapped[Json] = mapped_column(default=dict)  # drills: the hidden attack and the answer, or the steps a person chose
     status: Mapped[str] = mapped_column(String(20), default="queued")
     actor: Mapped[Str]
     before_hash: Mapped[str | None] = mapped_column(String(64))

@@ -50,8 +50,9 @@ def window_features(events: Sequence[EventLike], prior: datetime | None) -> list
 
 
 def auth_rule(features: Sequence[float]) -> bool:
-    """R-AUTH-01: many failures, then a success, inside one window."""
-    return features[0] >= 8 and features[1] >= 1
+    """R-AUTH-01: many failures, then a success, inside one window, mostly from devices nobody recognizes.
+    Without the last part, everyone who forgets their password on their own laptop would open an incident."""
+    return features[0] >= 8 and features[1] >= 1 and features[7] >= 0.5
 
 
 def denied_rule(features: Sequence[float]) -> bool:

@@ -64,6 +64,13 @@ def heartbeat(body: hosts.Heartbeat, sensor: Caller, db: Db) -> dict[str, bool]:
     return {"ok": True}
 
 
+@router.post("/goodbye")
+def goodbye(sensor: Caller, db: Db) -> dict[str, bool]:
+    hosts.goodbye(db, sensor)
+    db.commit()
+    return {"ok": True}
+
+
 class SignIns(BaseModel):
     model_config = ConfigDict(extra="forbid")
     items: list[hosts.SignIn] = Field(max_length=200)

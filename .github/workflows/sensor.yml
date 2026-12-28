@@ -3,7 +3,7 @@ name: Sensor on Windows, Mac and Linux
 on:
   workflow_dispatch:
   push:
-    paths: ["sensor/**", "scripts/check_sensor.py", "scripts/ci_failed_signins.sh", "backend/app/hosts/**", "backend/app/api/sensor.py", ".github/workflows/sensor.yml"]
+    paths: ["sensor/**", "scripts/check_sensor.py", "scripts/ci_failed_signins.sh", "scripts/ci_autostart.py", "backend/app/hosts/**", "backend/app/api/sensor.py", ".github/workflows/sensor.yml"]
 permissions: { contents: read }
 concurrency: { group: "sensor-${{ github.ref }}", cancel-in-progress: true }
 jobs:
@@ -50,5 +50,16 @@ jobs:
           for i in $(seq 40); do curl -fs http://127.0.0.1:8000/api/health && break; sleep 2; done
           SUDO=""; [ "$RUNNER_OS" = Windows ] || SUDO="sudo env PATH=$PATH"
           $SUDO "$(uv python find)" ../scripts/check_sensor.py --server http://127.0.0.1:8000 --password ci-only-password --expect-signins 12
+      - name: Install it so that it starts by itself, and take it away again
+        id: autostart
+        continue-on-error: true
+        working-directory: backend
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo loginctl enable-linger "$USER"
+            export XDG_RUNTIME_DIR="/run/user/$(id -u)" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+            for i in $(seq 20); do systemctl --user show-environment >/dev/null 2>&1 && break; sleep 1; done
+          fi
+          "$(uv python find)" ../scripts/ci_autostart.py http://127.0.0.1:8000 ci-only-password
       - if: failure()
         run: tail -n 40 "$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"/{api,worker,lab}.log

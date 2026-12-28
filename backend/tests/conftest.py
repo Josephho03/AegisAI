@@ -47,7 +47,7 @@ lab_http = TestClient(lab_app, base_url="http://lab")
 def schema():
     """Real Postgres, real migrations: tables are never created from the models."""
     with engine().begin() as c:
-        c.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+        c.execute(text("DROP SCHEMA IF EXISTS fresh CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
     command.upgrade(Config(str(ROOT / "backend" / "alembic.ini")), "head")
     lab_client.client_factory = lambda: lab_http
     yield
@@ -58,9 +58,25 @@ def clean(schema):
     limiter.clear()
     providers.override = None
     lab_app.state.store.reset()
-    names = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    tables = [t.name for t in Base.metadata.sorted_tables]
     with engine().begin() as c:
-        c.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+        c.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
+        ready = c.scalar(text("SELECT to_regclass('fresh.workspaces')")) is not None
+        for name in tables if ready else []:  # every test starts from the same first setup, copied inside the database
+            c.execute(text(f"INSERT INTO public.{name} OVERRIDING SYSTEM VALUE SELECT * FROM fresh.{name}"))
+        for table, column in c.execute(text("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND (is_identity = 'YES' OR column_default LIKE 'nextval%')")).all() if ready else []:
+            c.execute(text(f"SELECT setval(pg_get_serial_sequence('public.{table}', '{column}'), COALESCE(MAX({column}), 0) + 1, false) FROM public.{table}"))
+    if not ready:
+        _first_setup()
+        with engine().begin() as c:
+            c.execute(text("CREATE SCHEMA fresh"))
+            for name in tables:
+                c.execute(text(f"CREATE TABLE fresh.{name} AS SELECT * FROM public.{name}"))
+    yield
+    providers.override = None
+
+
+def _first_setup() -> None:
     with session_factory()() as db:
         seed(db)
         other = "ws-other"
@@ -73,8 +89,6 @@ def clean(schema):
         db.flush()
         db.add(Membership(user_id=user.id, workspace_id=other, role="admin"))
         db.commit()
-    yield
-    providers.override = None
 
 
 @pytest.fixture
@@ -100,8 +114,10 @@ class Api:
     def get(self, path, **kw):
         return self.http.get(f"/api/v1{path}", **kw)
 
-    def post(self, path, body=None):
-        return self.http.post(f"/api/v1{path}", json=body if body is not None else {})
+    def post(self, path, body=None, expect: int | None = None):
+        r = self.http.post(f"/api/v1{path}", json=body if body is not None else {})
+        assert expect is None or r.status_code == expect, (r.status_code, r.text)
+        return r
 
     def patch(self, path, body):
         return self.http.patch(f"/api/v1{path}", json=body)

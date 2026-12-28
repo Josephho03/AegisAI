@@ -1,38 +1,86 @@
 {
-  "id": "evl_b4c90be6ca5447a0b8b1",
+  "id": "evl_2047d7762974400080e3",
   "kind": "retrieval",
-  "finished_at": "2026-12-27 19:41:57.693880+00:00",
+  "finished_at": "2026-12-28 19:02:30.130514+00:00",
   "config": {
     "seeds": 5
   },
   "results": {
-    "methods": {
-      "lexical": {
-        "hit_at_1": 0.667,
-        "hit_at_3": 0.81,
-        "mrr": 0.753
-      },
-      "vector": {
-        "hit_at_1": 0.714,
-        "hit_at_3": 0.952,
-        "mrr": 0.833
-      },
-      "hybrid": {
-        "hit_at_1": 0.619,
-        "hit_at_3": 0.952,
-        "mrr": 0.77
-      }
-    },
-    "questions": 21,
-    "passages": 25,
     "misses": [
       {
+        "rank": 9,
         "method": "hybrid",
-        "question": "How do I show an injected request had no effect?",
+        "expected": "RB-01@1#verify",
+        "question": "How can we prove the account is really locked out?"
+      },
+      {
+        "rank": 15,
+        "method": "hybrid",
+        "expected": "RB-01@1#investigate",
+        "question": "What should I look at after someone got in?"
+      },
+      {
+        "rank": 7,
+        "method": "hybrid",
+        "expected": "RB-03@1#verify",
+        "question": "How do I confirm the removed account is refused?"
+      },
+      {
+        "rank": 26,
+        "method": "hybrid",
         "expected": "RB-04@1#verify",
-        "rank": 0
+        "question": "How do I show an injected request had no effect?"
+      },
+      {
+        "rank": 10,
+        "method": "hybrid",
+        "expected": "RB-05@1#protected-accounts",
+        "question": "Which account can never be targeted?"
+      },
+      {
+        "rank": 4,
+        "method": "hybrid",
+        "expected": "RB-12@1#contain",
+        "question": "Why not restore the scrambled files straight away?"
+      },
+      {
+        "rank": 12,
+        "method": "hybrid",
+        "expected": "RB-16@1#investigate",
+        "question": "How do I work out what an employee took with them?"
+      },
+      {
+        "rank": 4,
+        "method": "hybrid",
+        "expected": "RB-18@1#contain",
+        "question": "Why not simply delete the account the intruder made?"
+      },
+      {
+        "rank": 5,
+        "method": "hybrid",
+        "expected": "RB-18@1#prevent",
+        "question": "How do we find accounts that belong to nobody?"
       }
     ],
+    "methods": {
+      "hybrid": {
+        "mrr": 0.678,
+        "hit_at_1": 0.556,
+        "hit_at_3": 0.75
+      },
+      "vector": {
+        "mrr": 0.606,
+        "hit_at_1": 0.444,
+        "hit_at_3": 0.75
+      },
+      "lexical": {
+        "mrr": 0.716,
+        "hit_at_1": 0.639,
+        "hit_at_3": 0.778
+      }
+    },
+    "passages": 68,
+    "questions": 36,
     "limitations": "Questions and passages were written by the same author, which flatters every method."
   }
 }

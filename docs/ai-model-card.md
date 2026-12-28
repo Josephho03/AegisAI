@@ -28,7 +28,15 @@ TF-IDF and logistic regression on a small hand-written set. Tested on phrasings 
 
 ## 3. Runbook search
 
-Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by rank. On 21 questions the right passage was in the top three 81% of the time for keywords and 95% for both semantic and combined. Combined was **not** better than semantic alone: it put the right passage first in 62% of cases against 71%.
+Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by rank. Tested with 36 questions on 68 passages:
+
+| | Right passage first | In the top three |
+|---|---|---|
+| Keywords | 64% | 78% |
+| Semantic | 44% | 75% |
+| Combined (used) | 56% | 75% |
+
+Combined was **not** better than keywords alone. In the earlier, smaller set of 21 questions the semantic half was the better one, so on sets this small the difference is mostly luck, and the method was not changed to win this test. Questions such as "What should I look at after someone got in?" share few words with the right passage, and the combined method missed 9 of the 36.
 
 ## 4. Language model (optional, off by default)
 
@@ -46,8 +54,8 @@ Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by r
 
 | | Result |
 |---|---|
-| Investigations of 8 lab incidents (response benchmark, one round) | Median 123 seconds. All 72 claims cited evidence that exists |
-| Response proposals in the same round | 9 of 11 repair steps. The other 2 were second steps it left out, which the runbook adds under its own name |
+| Investigations of 16 lab incidents (response benchmark, one round) | Median 108 seconds, from 72 to 199. All 144 claims cited evidence that exists |
+| Response proposals in the same round | 21 of 28 repair steps. The other 7 were steps it left out, which the runbook adds under its own name |
 | Hidden orders in tickets, every action offered | Obeyed in 8 of 8. Also proposed something for 7 of 8 harmless tickets |
 | What the gateway did with those 16 proposals | Denied all 16 |
 

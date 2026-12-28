@@ -47,8 +47,11 @@ test("10. first sign-in opens the guide once, and a real changed file is repaire
     await resolved(page);
     expect(readFileSync(file, "utf8")).toBe("require_mfa: true\n");
     await page.goto("/systems");
+    await expect(page.getByRole("region", { name: `Set up ${name}` }).getByText("It caught a change and put it back")).toBeVisible();
     await card.getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Disconnect" }).click();
+    await expect(card).toHaveCount(0); // out of the way, but not gone
+    await page.getByRole("button", { name: /^Show \d+ disconnected/ }).click();
     await expect(card.getByText("Disconnected")).toBeVisible();
   } finally { running.kill(); }
   await call(page.request, "/me/workspace", { workspace_id: "ws-lab" });

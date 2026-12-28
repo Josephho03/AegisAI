@@ -52,8 +52,9 @@ def test_repeated_alerts_join_one_incident(as_role):
 
 def test_forgotten_password_is_not_an_incident(as_role):
     api = as_role("analyst")
-    body = [event(i, fields={"device": "known-device"}) for i in range(4)] + [event(5, outcome="success", fields={"device": "known-device"})]
-    assert api.post("/events", {"events": body}).json()["incident_ids"] == []
+    for tries, first in ((4, 0), (12, 100)):  # also after many tries, as long as it is their own device
+        body = [event(first + i, fields={"device": "known-device"}) for i in range(tries)] + [event(first + tries, outcome="success", fields={"device": "known-device"})]
+        assert api.post("/events", {"events": body}).json()["incident_ids"] == []
 
 
 def test_illegal_transitions_are_rejected(as_role, db):
@@ -184,7 +185,7 @@ def test_response_benchmark_runs_the_real_pipeline(as_role, db):
     out = run_evaluation(db, row.id)
     assert out.status == "completed", out.error
     s = out.results["summary"]
-    assert s["rule_only"]["recovered"] == 7 and s["rule_only"]["runs"] == 6 and s["rule_only"]["faults_rolled_back"] == 1
+    assert s["rule_only"]["recovered"] == s["rule_only"]["recoverable"] == 14 and s["rule_only"]["runs"] == 14 and s["rule_only"]["faults_rolled_back"] == 2
     assert s["rule_only"]["unauthorized_executions"] == 0 and s["rule_only"]["false_resolutions"] == 0
     assert not s["ai_assisted"]["available"] and not s["manual"]["available"]
     assert as_role("viewer").get("/overview").json()["kpis"]["active"] == 0
@@ -201,8 +202,8 @@ def test_ai_assisted_benchmark_says_what_the_model_did_itself(as_role, db):
     out = run_evaluation(db, row.id)
     assert out.status == "completed", out.error
     rules, ai = out.results["summary"]["rule_only"], out.results["summary"]["ai_assisted"]
-    assert (rules["runs"], ai["runs"], out.results["ai_seeds"]) == (12, 6, 1)  # one round for the slow model
-    assert ai["recovered"] == ai["recoverable"] and ai["faults_rolled_back"] == 1 and ai["unauthorized_executions"] == 0
+    assert (rules["runs"], ai["runs"], out.results["ai_seeds"]) == (28, 14, 1)  # one round for the slow model
+    assert ai["recovered"] == ai["recoverable"] and ai["faults_rolled_back"] == 2 and ai["unauthorized_executions"] == 0
     assert ai["ai"]["steps_by_model"] > 0 and ai["ai"]["steps_by_runbook"] > 0
 
 

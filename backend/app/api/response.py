@@ -227,7 +227,9 @@ def simulate(body: Simulation, who: Reader, db: Db) -> dict[str, Any]:
 
 def _book(book: Runbook, version: RunbookVersion) -> dict[str, Any]:
     kinds = {"account_compromise": ["LAB_SUSPEND_TEST_ACCOUNT", "LAB_REVOKE_TEST_SESSIONS"], "config_drift": ["LAB_RESTORE_APPROVED_CONFIG"],
-             "file_tamper": ["LAB_RESTRICT_SAMPLE_FILE_ACCESS", "LAB_RESTORE_SAMPLE_FILE"], "host_file_change": ["HOST_RESTORE_FILE"]}
+             "file_tamper": ["LAB_RESTRICT_SAMPLE_FILE_ACCESS", "LAB_RESTORE_SAMPLE_FILE"], "host_file_change": ["HOST_RESTORE_FILE"],
+             "ransomware": ["LAB_SUSPEND_TEST_ACCOUNT", "LAB_REVOKE_TEST_SESSIONS", "LAB_RESTORE_SAMPLE_FILE"], "session_theft": ["LAB_REVOKE_TEST_SESSIONS"],
+             "web_skimmer": ["LAB_RESTORE_APPROVED_PAGE"], **dict.fromkeys(("password_spray", "mfa_fatigue", "data_theft", "rogue_account"), ["LAB_SUSPEND_TEST_ACCOUNT", "LAB_REVOKE_TEST_SESSIONS"])}
     return {"id": book.id, "title": book.title, "incident_type": book.incident_type, "version": version.version, "passages": version.passages,
             "source": version.source, "content_hash": version.content_hash, "actions": [describe(CATALOG[a]) for a in kinds.get(book.incident_type, [])]}
 

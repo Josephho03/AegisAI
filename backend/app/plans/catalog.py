@@ -25,7 +25,7 @@ class ActionSpec:
     action_type: str
     title: str
     params: type[BaseModel]
-    target_kind: str  # identity | config | document | host file
+    target_kind: str  # identity | config | document | page | host file
     resource_kind: str
     effect: str
     preconditions: tuple[str, ...]
@@ -72,6 +72,13 @@ CATALOG: dict[str, ActionSpec] = {
             "The altered document is atomically replaced by its approved copy.",
             ("File hash is unchanged since the preview", "Baseline is registered and approved"),
             ("File hash equals the approved hash", "An approved account can open the document"),
+            "Write back the exact file captured in the snapshot",
+        ),
+        ActionSpec(
+            "LAB_RESTORE_APPROVED_PAGE", "Restore approved page", BaselineParams, "page", "file",
+            "The altered web page is atomically replaced by its approved copy.",
+            ("File hash is unchanged since the preview", "Baseline is registered and approved"),
+            ("File hash equals the approved hash", "The page a customer receives loads only approved scripts"),
             "Write back the exact file captured in the snapshot",
         ),
         ActionSpec(

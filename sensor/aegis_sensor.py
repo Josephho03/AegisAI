@@ -9,6 +9,7 @@ What it sends   account names, source addresses, port numbers, file paths, sizes
                 File contents never leave this computer. --no-inventory leaves out accounts, ports and startup.
 What it changes nothing, unless you start it with --allow-restore. Then it can put back one approved
                 version of one watched file, and only after a person approves that exact action.
+                --install and --uninstall add and remove one entry that starts this sensor with the computer.
 
 There is no command in here that runs a program, deletes a file or opens a port on request.
 
@@ -25,6 +26,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import ssl
 import subprocess
 import sys
@@ -37,7 +39,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 MAX_FILES = 2000
 MAX_COPY = 5 * 1024 * 1024  # larger files are watched, but no copy is kept, so they cannot be restored
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".venv", "venv"}
@@ -117,7 +119,8 @@ _WIN_SYSTEM = re.compile(r"^(SYSTEM|LOCAL SERVICE|NETWORK SERVICE|ANONYMOUS LOGO
 _WIN_SCRIPT = (
     "$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
     "try{$e=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625;StartTime=[datetime]::Parse('%s').ToLocalTime()} -MaxEvents 2000}"
-    "catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){'[]';exit 0};throw};"
+    # Without administrator rights Windows can answer "nothing found" instead of "not allowed", so reading one record has to work too.
+    "catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$null=Get-WinEvent -LogName Security -MaxEvents 1;'[]';exit 0};throw};"
     "$o=@($e|ForEach-Object{$x=[xml]$_.ToXml();$d=@{};$x.Event.EventData.Data|ForEach-Object{$d[$_.Name]=$_.'#text'};"
     "@{r=$_.RecordId;id=$_.Id;t=$_.TimeCreated.ToUniversalTime().ToString('o');u=$d.TargetUserName;ip=$d.IpAddress;lt=$d.LogonType}});"
     "ConvertTo-Json -Compress -InputObject $o")
@@ -570,8 +573,45 @@ def batches(items: list, size: int = 200):
         yield items[i:i + size]
 
 
+class Log:
+    """The same lines as in the window, kept in a small file, because a sensor in the background has no window."""
+
+    file: Path | None = None
+
+    @classmethod
+    def write(cls, line: str) -> None:
+        if cls.file is None:
+            return
+        with contextlib.suppress(OSError):
+            if cls.file.exists() and cls.file.stat().st_size > 500_000:
+                os.replace(cls.file, cls.file.with_suffix(".old.log"))
+            with cls.file.open("a", encoding="utf-8") as f:
+                f.write(f"{datetime.now().strftime('%Y-%m-%d')} {line}\n")
+
+
 def say(text: str) -> None:
-    print(f"{datetime.now().strftime('%H:%M:%S')}  {text}", flush=True)
+    line = f"{datetime.now().strftime('%H:%M:%S')}  {text}"
+    Log.write(line)
+    if sys.stdout is not None:  # Windows gives a program without a window no output at all
+        with contextlib.suppress(OSError, ValueError, UnicodeEncodeError):
+            print(line, flush=True)
+
+
+def hold(path: Path):
+    """Only one sensor at a time: two would report everything twice. The system lets go of this when the program ends."""
+    handle = path.open("a+")
+    try:
+        if platform.system() == "Windows":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return None
+    return handle
 
 
 def check_folder(text: str) -> Path:
@@ -583,21 +623,147 @@ def check_folder(text: str) -> Path:
     return folder
 
 
-def autostart_text(system: str, allow_restore: bool) -> str:
-    """Instructions only. The sensor never installs itself."""
-    script, python, extra = Path(__file__).resolve(), sys.executable, "--allow-restore" if allow_restore else ""
-    if system == "Windows":
-        return ("Open PowerShell with 'Run as administrator' and run this one line:\n\n"
-                f"  Register-ScheduledTask -TaskName 'AegisAI sensor' -RunLevel Highest -Trigger (New-ScheduledTaskTrigger -AtLogOn) "
-                f"-Action (New-ScheduledTaskAction -Execute '{python}' -Argument '\"{script}\" {extra}')\n\n"
-                "To undo it:  Unregister-ScheduledTask -TaskName 'AegisAI sensor'")
-    if system == "Darwin":
-        return ("Save this as ~/Library/LaunchAgents/local.aegisai.sensor.plist, then run\n  launchctl load ~/Library/LaunchAgents/local.aegisai.sensor.plist\n\n"
-                '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>local.aegisai.sensor</string>'
-                f"<key>ProgramArguments</key><array><string>{python}</string><string>{script}</string>{f'<string>{extra}</string>' if extra else ''}</array>"
-                "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/></dict></plist>")
-    return ("Save this as ~/.config/systemd/user/aegis-sensor.service, then run\n  systemctl --user enable --now aegis-sensor\n\n"
-            f"[Unit]\nDescription=AegisAI sensor\n\n[Service]\nExecStart={python} {script} {extra}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target")
+# ---- starting with the computer --------------------------------------------------------------------
+
+TASK = "AegisAI sensor"
+READERS = "S-1-5-32-573"  # "Event Log Readers" on every Windows, whatever its language
+
+
+def is_admin() -> bool:
+    if platform.system() == "Windows":
+        import ctypes
+        with contextlib.suppress(OSError, AttributeError):
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined]
+        return False
+    return os.geteuid() == 0
+
+
+def _launch(command: list[str]) -> None:
+    """Start this same script on its own, so that closing the window does not end it."""
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags, close_fds=True)  # noqa: S603 - this script itself
+
+
+class Autostart:
+    """One entry, in the place this system has for it. Only --install writes it, and --uninstall takes it away again."""
+
+    def __init__(self, system: str, home: Path, state: Path, script: Path, python: str, admin: bool, run=_run, launch=_launch):
+        self.launch = launch
+        self.system, self.home, self.state, self.script, self.python, self.admin, self.run = system, home, state, script, python, admin, run
+        self.file = {
+            "Windows": home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/AegisAI sensor.cmd",
+            "Darwin": home / "Library/LaunchAgents/local.aegisai.sensor.plist"}.get(system, home / ".config/systemd/user/aegis-sensor.service")
+        self.joined = state / "event-log-reader"
+
+    def _arguments(self, allow_restore: bool) -> list[str]:
+        out = [str(self.script), "--state", str(self.state)]
+        return [*out, "--allow-restore"] if allow_restore else out
+
+    def content(self, allow_restore: bool) -> str:
+        words = self._arguments(allow_restore)
+        if self.system == "Windows":
+            return "@echo off\r\nchcp 65001 >nul\r\nstart \"\" " + " ".join(f'"{w}"' for w in [self._windowless(), *words]) + "\r\n"
+        if self.system == "Darwin":
+            items = "".join(f"<string>{w.replace('&', '&amp;').replace('<', '&lt;')}</string>" for w in [self.python, *words])
+            return ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>Label</key><string>local.aegisai.sensor</string>'
+                    f"<key>ProgramArguments</key><array>{items}</array><key>RunAtLoad</key><true/>"
+                    "<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict></dict></plist>\n")
+        return ("[Unit]\nDescription=AegisAI sensor\n\n[Service]\nExecStart=" + " ".join(f'"{w}"' for w in [self.python, *words])
+                + "\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n")
+
+    def _windowless(self) -> str:
+        quiet = Path(self.python).with_name("pythonw.exe")
+        return str(quiet) if quiet.exists() else self.python
+
+    def _as_task(self) -> bool:
+        return self.system == "Windows" and self.admin
+
+    def installed(self) -> bool:
+        if self.file.exists():
+            return True
+        if self.system != "Windows":
+            return False
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            self.run(["schtasks", "/Query", "/TN", TASK])
+            return True
+        return False
+
+    def install(self, allow_restore: bool) -> str:
+        if self._as_task():
+            # The task itself gets no administrator rights. This file sits where any program of this person can change it, so those rights
+            # would be up for grabs. Reading the sign-in records only needs membership of one group.
+            quoted = " ".join(f'"{w}"' for w in self._arguments(allow_restore)).replace("'", "''")
+            told = self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                      "$ErrorActionPreference='Stop';$me=[Security.Principal.WindowsIdentity]::GetCurrent().Name;$r='added';"
+                      f"try{{Add-LocalGroupMember -SID '{READERS}' -Member $me}}catch{{$r=if($_.FullyQualifiedErrorId -like 'MemberExists*'){{'there'}}else{{'refused'}}}};"
+                      f"$a=New-ScheduledTaskAction -Execute '{self._windowless().replace(chr(39), chr(39) * 2)}' -Argument '{quoted}';"
+                      "$t=New-ScheduledTaskTrigger -AtLogOn -User $me;"
+                      "$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero);"
+                      f"$null=Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t -Settings $s -User $me -RunLevel Limited -Force;"
+                      f"Start-ScheduledTask -TaskName '{TASK}';$r"])
+            self.file.unlink(missing_ok=True)
+            if "added" in told:
+                self.joined.write_text("Added to Event Log Readers by --install. --uninstall takes it back.\n")
+            return ("The sensor now starts when you sign in, and it is running in the background with ordinary rights.\n"
+                    + ("Windows did not let your account read the sign-in records, so those stay hidden. Everything else works." if "refused" in told else
+                       "Your account may now read Windows' sign-in records, and nothing else has changed. That begins after you restart the computer once."))
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        self.file.write_bytes(self.content(allow_restore).encode())
+        if self.system == "Windows":
+            self.launch([self._windowless(), *self._arguments(allow_restore)])
+            return ("The sensor now starts when you sign in, and it is running in the background. Windows still hides the sign-in records from it. "
+                    "For those, run the same command once in a PowerShell opened with 'Run as administrator'.\n"
+                    "AegisAI may ask about a new startup item called 'AegisAI sensor.cmd'. That is this one, so accept that change.")
+        if self.system == "Darwin":
+            with contextlib.suppress(OSError):
+                self.run(["launchctl", "unload", str(self.file)])
+            self.run(["launchctl", "load", str(self.file)])
+        else:
+            self.run(["systemctl", "--user", "daemon-reload"])
+            self.run(["systemctl", "--user", "enable", "aegis-sensor"])
+            self.run(["systemctl", "--user", "restart", "aegis-sensor"])
+        return "The sensor now starts when you sign in, and it is running in the background."
+
+    def uninstall(self) -> str:
+        found = self.file.exists()
+        if self.system == "Windows":
+            with contextlib.suppress(OSError):
+                self.run(["schtasks", "/Query", "/TN", TASK])
+                found = True
+                with contextlib.suppress(OSError):
+                    self.run(["schtasks", "/End", "/TN", TASK])
+                try:
+                    self.run(["schtasks", "/Delete", "/TN", TASK, "/F"])
+                except OSError:
+                    return "Windows only lets an administrator remove this. Open PowerShell with 'Run as administrator' and run the same command."
+            if self.joined.exists() and self.admin:
+                with contextlib.suppress(OSError):  # only the account that asks, never a name read from a file
+                    self.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                              f"Remove-LocalGroupMember -SID '{READERS}' -Member ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -ErrorAction Stop"])
+                    self.joined.unlink()
+        elif found and self.system == "Darwin":
+            with contextlib.suppress(OSError):
+                self.run(["launchctl", "unload", str(self.file)])
+        elif found:
+            with contextlib.suppress(OSError):
+                self.run(["systemctl", "--user", "disable", "--now", "aegis-sensor"])
+        self.file.unlink(missing_ok=True)
+        return "The sensor no longer starts with this computer." if found else "The sensor was not set to start with this computer."
+
+
+def _stop_background(home: Path) -> None:
+    """Ask the sensor that holds the lock to finish. It is only stopped if the lock is really taken, so an old number never hits another program."""
+    free = hold(home / "lock")
+    if free is not None:
+        free.close()
+        return
+    os.kill(int((home / "pid").read_text()), signal.SIGTERM)
+    for _ in range(50):
+        time.sleep(0.2)
+        free = hold(home / "lock")
+        if free is not None:
+            free.close()
+            return
 
 
 def main() -> None:
@@ -611,17 +777,24 @@ def main() -> None:
     ap.add_argument("--interval", type=float, default=5, help="seconds between checks (default 5)")
     ap.add_argument("--state", default=str(Path.home() / ".aegis-sensor"), help="where the key and file copies are kept")
     ap.add_argument("--no-inventory", action="store_true", help="do not report accounts, open ports and startup items")
-    ap.add_argument("--show-autostart", action="store_true", help="print how to start the sensor with this computer, and stop")
+    ap.add_argument("--install", action="store_true", help="start the sensor with this computer, in the background, from now on")
+    ap.add_argument("--uninstall", action="store_true", help="stop starting the sensor with this computer")
     ap.add_argument("--once", action="store_true", help="report once and stop")
     args = ap.parse_args()
-    if args.show_autostart:
-        print(autostart_text(platform.system(), args.allow_restore))
-        return
-
     home = Path(args.state).expanduser().resolve()
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    Log.file = home / "sensor.log"
+    autostart = Autostart(platform.system(), Path.home(), home, Path(__file__).resolve(), sys.executable, is_admin())
     config = home / "sensor.json"
     state: dict = json.loads(config.read_text()) if config.exists() else {}
+    if args.uninstall:
+        print(autostart.uninstall())
+        with contextlib.suppress(OSError, ValueError):
+            _stop_background(home)
+        with contextlib.suppress(OSError, Refused):  # Windows ends the program without letting it say this itself
+            if state.get("key"):
+                Server(state["server"], state["key"]).call("POST", "/goodbye", {}, timeout=3)
+        return
     lock = threading.Lock()
 
     def save() -> None:
@@ -645,10 +818,28 @@ def main() -> None:
     if not state.get("key"):
         sys.exit("Not connected yet. In AegisAI open My systems, choose Connect a computer, and run the command it shows.")
 
+    remembered = [] if args.watch else [Path(f) for f in state.get("folders", [])]
+    while missing := [f for f in remembered if not f.is_dir()]:  # a disk that is not there yet must not look like deleted files
+        say(f"Waiting for {missing[0]}, which is not there yet. To watch other folders, start me again with --watch.")
+        time.sleep(30)
     folders = [check_folder(f) for f in (args.watch or state.get("folders", []))]
     if any(home == f or f in home.parents or home in f.parents for f in folders):
         sys.exit("The sensor's own folder cannot be inside a watched folder.")
     state["folders"] = [str(f) for f in folders]
+    if args.install:
+        with contextlib.suppress(OSError):  # one that already runs in the background makes room for the new settings
+            _stop_background(home)
+        save()
+        try:
+            print(autostart.install(args.allow_restore))
+        except (OSError, subprocess.SubprocessError) as err:
+            sys.exit(f"This computer refused to set that up: {err}")
+        print(f"What it does is written to {home / 'sensor.log'}. To undo this, run the same script with --uninstall.")
+        return
+    alone = hold(home / "lock")
+    if alone is None:
+        sys.exit("A sensor is already running on this computer. Close its window first, or run this script with --uninstall if it runs in the background.")
+    (home / "pid").write_text(str(os.getpid()))
     since = datetime.fromisoformat(state["since"]) if state.get("since") else datetime.now(UTC) - timedelta(hours=args.history_hours)
     save()
 
@@ -656,7 +847,8 @@ def main() -> None:
     watcher = Watcher(folders, vault, state.setdefault("access", {}))
     signins = SignIns(args.log_file, since)
     tasks = Tasks(watcher, vault, state, save, args.allow_restore)
-    stop = threading.Event()
+    stop, starts_itself = threading.Event(), autostart.installed()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
     say(f"Watching {len(folders)} folder{'' if len(folders) == 1 else 's'}. Restore is {'ON, after approval' if args.allow_restore else 'off'}. Press Ctrl+C to stop.")
 
     def listen() -> None:
@@ -687,7 +879,7 @@ def main() -> None:
                 pending += signins.read()
                 server.call("POST", "/heartbeat", {
                     "platform": f"{platform.system()} {platform.release()}"[:40], "version": VERSION, "folders": state["folders"],
-                    "allow_restore": args.allow_restore, "sources": {"signins": signins.name, "error": signins.error}})
+                    "allow_restore": args.allow_restore, "autostart": starts_itself, "sources": {"signins": signins.name, "error": signins.error}})
                 while pending:
                     server.call("POST", "/signins", {"items": pending[:200]})
                     pending = pending[200:]
@@ -713,7 +905,8 @@ def main() -> None:
                     if signins.error:
                         say(f"Sign-ins cannot be read: {signins.error}")
                         if platform.system() == "Windows":
-                            say("Windows shows the Security log to administrators only. Open PowerShell with 'Run as administrator' and start the sensor there.")
+                            say("Windows hides its sign-in records from ordinary programs. To let your account read them, run this script once with --install "
+                                "in a PowerShell opened with 'Run as administrator', then restart the computer.")
                 elif changed:
                     say(f"Changed files reported: {len(changed)}.")
                 state["since"] = signins.since.isoformat()
@@ -733,7 +926,11 @@ def main() -> None:
                 break
             stop.wait(args.interval)
     except KeyboardInterrupt:
-        say("Stopped.")
+        pass
+    if not args.once and not offline:
+        with contextlib.suppress(OSError, Refused):  # so that a sensor that falls silent without this stands out
+            server.call("POST", "/goodbye", {}, timeout=3)
+    say("Stopped.")
 
 
 if __name__ == "__main__":

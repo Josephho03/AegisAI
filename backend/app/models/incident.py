@@ -37,6 +37,7 @@ class Incident(Base):
     contained_at: Mapped[TsNull]
     resolved_at: Mapped[TsNull]
     status_reason: Mapped[str] = mapped_column(Text, default="")
+    verdict: Mapped[str] = mapped_column(String(20), default="")  # what a person decided: false_alarm | expected | real
     notes: Mapped[Json] = mapped_column(default=list)
     is_benchmark: Mapped[bool] = mapped_column(Boolean, default=False)
     assignee_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))

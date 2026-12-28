@@ -127,6 +127,21 @@
    ],
    "url": "https://attack.mitre.org/techniques/T1053/003"
   },
+  "T1056.003": {
+   "name": "Web Portal Capture",
+   "tactics": [
+    "collection",
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1056/003"
+  },
+  "T1059.007": {
+   "name": "JavaScript",
+   "tactics": [
+    "execution"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1059/007"
+  },
   "T1078": {
    "name": "Valid Accounts",
    "tactics": [
@@ -248,6 +263,13 @@
    ],
    "url": "https://attack.mitre.org/techniques/T1486"
   },
+  "T1539": {
+   "name": "Steal Web Session Cookie",
+   "tactics": [
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1539"
+  },
   "T1543": {
    "name": "Create or Modify System Process",
    "tactics": [
@@ -280,6 +302,13 @@
    ],
    "url": "https://attack.mitre.org/techniques/T1547/001"
   },
+  "T1550.004": {
+   "name": "Web Session Cookie",
+   "tactics": [
+    "lateral-movement"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1550/004"
+  },
   "T1556": {
    "name": "Modify Authentication Process",
    "tactics": [
@@ -311,6 +340,34 @@
     "impact"
    ],
    "url": "https://attack.mitre.org/techniques/T1565/001"
+  },
+  "T1566": {
+   "name": "Phishing",
+   "tactics": [
+    "initial-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1566"
+  },
+  "T1567": {
+   "name": "Exfiltration Over Web Service",
+   "tactics": [
+    "exfiltration"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1567"
+  },
+  "T1567.002": {
+   "name": "Exfiltration to Cloud Storage",
+   "tactics": [
+    "exfiltration"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1567/002"
+  },
+  "T1621": {
+   "name": "Multi-Factor Authentication Request Generation",
+   "tactics": [
+    "credential-access"
+   ],
+   "url": "https://attack.mitre.org/techniques/T1621"
   },
   "T1685": {
    "name": "Disable or Modify Tools",

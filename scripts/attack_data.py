@@ -15,8 +15,9 @@ VERSION = "20.2"
 URL = f"https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack-{VERSION}.json"
 OUT = Path(__file__).resolve().parents[1] / "backend" / "app" / "detection" / "attack.json"
 # What AegisAI's detectors can see evidence of, plus common choices for a person's own rules.
-WANTED = """T1021 T1021.004 T1053 T1053.003 T1078 T1078.003 T1098 T1098.004 T1105 T1110 T1110.001 T1110.003 T1110.004 T1133
-T1136 T1136.001 T1213 T1222 T1485 T1486 T1543 T1543.002 T1547 T1547.001 T1556 T1556.006 T1565 T1565.001 T1685 T1685.002""".split()
+WANTED = """T1021 T1021.004 T1053 T1053.003 T1056.003 T1059.007 T1078 T1078.003 T1098 T1098.004 T1105 T1110 T1110.001 T1110.003 T1110.004 T1133
+T1136 T1136.001 T1213 T1222 T1485 T1486 T1539 T1543 T1543.002 T1547 T1547.001 T1550.004 T1556 T1556.006 T1565 T1565.001 T1566 T1567 T1567.002
+T1621 T1685 T1685.002""".split()
 
 
 def main() -> None:

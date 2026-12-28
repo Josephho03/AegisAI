@@ -36,7 +36,7 @@ def _where(db: Session, target: str) -> str:
     return db.scalar(select(HostFile.path).where(HostFile.id == target)) or target
 
 
-def sync_lab_state(db: Session, workspace_id: str, lab: LabClient | None = None) -> None:
+def sync_lab_state(db: Session, workspace_id: str, lab: LabClient | None = None, health: bool = True) -> None:
     """Refresh displayed account status and asset health from what the lab reports now."""
     if not is_lab(db, workspace_id):
         for sensor in db.scalars(select(Sensor).where(Sensor.workspace_id == workspace_id)):
@@ -44,10 +44,18 @@ def sync_lab_state(db: Session, workspace_id: str, lab: LabClient | None = None)
         return
     lab = lab or LabClient()
     state = lab.state()
+    known = {i.id: i for i in db.scalars(select(Identity).where(Identity.workspace_id == workspace_id))}
     for account in state["accounts"]:
-        identity = db.get(Identity, account["id"])
-        if identity and identity.workspace_id == workspace_id:
+        identity = known.pop(account["id"], None)
+        if identity is None:  # an account that appeared after setup: it can be investigated and shut out, but nobody approved it
+            db.add(Identity(id=account["id"], workspace_id=workspace_id, name=account["name"], kind="unapproved", status=account["status"], permissions=[]))
+        else:
             identity.status = account["status"]
+    for gone in known.values():
+        gone.status = "removed"
+    db.flush()
+    if not health:  # a mystery is open: the health of a system would give it away
+        return
     for asset in db.scalars(select(Asset).where(Asset.workspace_id == workspace_id, Asset.environment == "lab")):
         files = [state["files"][f] for f in asset.fixture_ids if f in state["files"]]
         broken = any(f.get("schema_errors") for f in files)

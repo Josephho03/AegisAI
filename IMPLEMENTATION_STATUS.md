@@ -15,13 +15,18 @@ Last checked: 28 December 2026.
 | Action catalog, policy gateway, bound approvals | `plans/`, `policies/gateway.py` |
 | Execution, independent verification, rollback | `backend/app/recovery` |
 | Reports, CSV export, append-only audit log | `reports/`, `audit/` |
-| Isolated lab with five scenarios, one of them a full intrusion | `lab/service` |
+| Isolated lab with twelve attacks, one of them a full intrusion | `lab/service`, `incidents/scenarios.py` |
+| Build your own attack, with a report of what was missed, and mysteries with a score | `incidents/drills.py`, `frontend/src/range/Build.tsx`, `Mystery.tsx` |
+| 3D overview with a timeline, replay of every incident, and a picture of your own computers | `range/Command.tsx`, `Replay.tsx`, `Fleet.tsx`, `GET /scene` |
 | Attack range: a 3D scene and recording made from logged events, and "Hijack the AI" | `frontend/src/range`, `backend/app/ai/redteam.py` |
 | Live wall, and a replay of recorded real attacks | `pages/Wall.tsx`, `evaluation/real_logs.py` |
 | Hunt, detection rules with a mandatory test, watchlist | `backend/app/hunting`, `api/hunt.py` |
 | MITRE ATT&CK coverage map | `detection/attack.py`, `pages/Coverage.tsx` |
 | Team accounts, two-step sign-in, two-person approval, outgoing alerts | `api/team.py`, `auth/`, `plans/service.py`, `alerts/` |
 | Shift briefing, similar incidents, plain words to searches and rules | `ai/briefing.py`, `ai/assist.py` |
+| Guided setup of a computer, a sensor that starts by itself, and a warning when one goes silent | `components/FirstSteps.tsx`, `sensor/`, `hosts/service.py` |
+| Encrypted two-step keys, hourly check of the audit chain, backup and restore | `auth/sealed.py`, `jobs/worker.py`, `scripts/backup.py` |
+| How often each rule was wrong, from the reason given when an incident is closed | `api/hunt.py`, `pages/Rules.tsx` |
 | My systems: sensor, connect codes, file baselines, sign-in rules, approved restore, manual steps with a check | `sensor/`, `backend/app/hosts`, `detection/host.py` |
 | GitHub settings watch, read-only | `backend/app/connectors/github.py` |
 | One-command setup for a local AI model and for alerts, and a sensor self-check | `scripts/connect_ai.py`, `connect_alerts.py`, `check_sensor.py` |
@@ -35,15 +40,17 @@ Last checked: 28 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend and lab tests | 223 passed |
-| Frontend tests, ESLint, TypeScript | 41 passed, clean. 10 of them play the recordings of the online demo, and one compares its search with the server's answers |
+| Backend and lab tests | 320 passed |
+| Frontend tests, ESLint, TypeScript | 55 passed, clean. 10 of them play the recordings of the online demo, and one compares its search with the server's answers |
 | Online demo in a real browser, from its static files | All five attacks, the failed-repair drill and a file on a real Linux computer played to the end with no open incident left; 19 pages opened without errors, with no sideways scrolling at phone width |
 | ruff, mypy | Clean |
 | Browser tests against two separate Docker installs, on GitHub | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
 | **Sensor on real Windows, Mac and Linux machines, on GitHub** | All 7 checks passed on each: a changed and a deleted file caught, approved, put back and verified; real failed sign-ins, accounts, open ports and startup items read |
 | **A real language model** (Qwen3 4B through Ollama, on this project's 4-core test machine) | Investigation, response proposal, chat, briefing, searches, draft rules and "Hijack the AI" all used it. Two injection runs gave the same result. Details in the [model card](docs/ai-model-card.md) |
 | Security scans on GitHub | All four jobs passed. CodeQL lists 5 findings: 4 read fixed error sentences as internal details, 1 is in a test |
-| Six benchmarks | All completed |
+| Browser tests on the production build, on this project's test machine | 23 passed: 18 acceptance, 3 layout, the manual, and a real changed file that was repaired after approval |
+| Six benchmarks | All completed. The response benchmark ran 70 attacks with rules and 14 with a real model: every repair that could work was verified, and all 12 broken ones were rolled back |
+| Backup and restore of the database | Saved and put back twice on a throwaway database |
 
 Checked on version 3 and not repeated:
 
@@ -67,20 +74,18 @@ Checked on version 2 and not repeated: a real GitHub check of this public reposi
 - No outside security review or screen-reader test.
 
 ## Known limits
-- Labeled data is synthetic, and about half of the lab pipeline's alerts on it are false.
-- The sensor runs only while its window is open.
-- Guessing slower than 10 failures in 10 minutes from one address is missed.
+- Labeled data is synthetic. On it, no incident was opened by mistake, but only a third of the abnormal windows open one. The others are hints, and 43% of all marked windows are ordinary work.
+- Password guessing below 20 failures a day from one address is missed, and so is a new address for every try.
 - The check after a real repair is made by the same sensor program, reading the disk again.
 - A 4-billion-parameter model obeyed hidden orders in every hostile ticket it was tested on. The gateway is what stops them, not the model.
 - On a Mac, macOS keeps SSH sign-in records for a short time only, so a sensor that was off for long can miss some.
 - The injection classifier flags 36% of harmless test texts.
-- Two-step sign-in keys are stored unencrypted in the database, and there is no single sign-on.
+- There is no single sign-on.
 - Login rate limits are per process. Behind the bundled nginx, everyone shares one address limit.
 - Frontend types are written by hand and can fall behind the API.
 - Times in the benchmark measure software only, because approvals are scripted.
 
 ## Next
-1. Start the sensor with the computer.
-2. Measure a larger local model against the same tickets.
-3. An outside security review.
-4. Single sign-on, and a copy of the audit log kept outside the database.
+1. Measure a larger local model against the same tickets.
+2. An outside security review.
+3. Single sign-on, and a copy of the audit log kept outside the database.

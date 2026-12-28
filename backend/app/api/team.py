@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from ..audit.service import record
 from ..auth import service as auth
 from ..auth import totp
+from ..auth.sealed import seal, unseal
 from ..models import AuthSession, Membership, User, Workspace
 from ..util import DomainError, new_id, utcnow
 from .deps import Admin, Db, Reader, SignedIn
@@ -132,10 +133,11 @@ def start_second_factor(who: SignedIn, db: Db) -> dict[str, Any]:
     user = db.get_one(User, who.user_id)
     if user.totp_enabled_at:
         raise DomainError(409, "already_on", "Two-step sign-in is already on.")
-    user.totp_secret, user.totp_last_step = totp.new_secret(), None
+    secret = totp.new_secret()
+    user.totp_secret, user.totp_last_step = seal(secret), None
     db.commit()
-    code = segno.make(totp.uri(user.totp_secret, user.email), error="m")
-    return {"key": user.totp_secret, "qr": ["".join("1" if cell else "0" for cell in line) for line in code.matrix]}
+    code = segno.make(totp.uri(secret, user.email), error="m")
+    return {"key": secret, "qr": ["".join("1" if cell else "0" for cell in line) for line in code.matrix]}
 
 
 class CodeBody(BaseModel):
@@ -150,7 +152,7 @@ def confirm_second_factor(body: CodeBody, who: SignedIn, db: Db) -> dict[str, An
     user = db.get_one(User, who.user_id, with_for_update=True)
     if user.totp_enabled_at or not user.totp_secret:
         raise DomainError(409, "not_started", "Start again to get a new code to scan.")
-    step = totp.matching_step(user.totp_secret, body.code.strip().replace(" ", ""), user.totp_last_step)
+    step = totp.matching_step(unseal(user.totp_secret), body.code.strip().replace(" ", ""), user.totp_last_step)
     if step is None:
         raise DomainError(422, "second_factor_wrong", "That code is not right. Check that the clock on your phone is set automatically.")
     codes = totp.recovery_codes()

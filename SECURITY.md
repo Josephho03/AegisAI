@@ -30,5 +30,6 @@ The scans test this project's own code and a console started on the same throwaw
 - Put it behind HTTPS and set `AEGIS_SECURE_COOKIES=true`.
 - Set `AEGIS_DEMO_MODE=false`, create real accounts and require two-step sign-in.
 - Turn on the two-person rule for every action that changes something.
+- Keep `.env` apart from the backups: its `AEGIS_SECRET_KEY` opens the two-step sign-in keys in them.
 - Encrypt the database disk and its backups, and copy the audit log to another system.
 - Get the independent review.

@@ -5,7 +5,7 @@ import { api, ApiError, post } from "../api/client";
 import { asset } from "../app/demo";
 import { still } from "../components/motion";
 import { Notice } from "../components/ui";
-import { Scene, type NodeId } from "../range/engine";
+import { Scene } from "../range/engine";
 
 /** Decoration only: an invented loop of attempts, refusals and ordinary work. Nothing here is data. */
 function Scenery() {
@@ -13,13 +13,13 @@ function Scenery() {
   useEffect(() => {
     const node = ref.current!, g = node.getContext("2d"), box = node.parentElement!;
     if (!g) return;
-    const scene = new Scene(), ids: NodeId[] = ["identity", "portal", "documents", "helpdesk"];
+    const scene = new Scene(), ids = scene.sites.map((s) => s.id);
     scene.still = still();
     let frame = 0, last = performance.now(), n = 0;
     const size = new ResizeObserver(() => { const r = box.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); node.width = r.width * d; node.height = r.height * d; scene.view = { w: r.width, h: r.height, left: 0, right: 0, top: 20, bottom: r.height * 0.3 }; g.setTransform(d, 0, 0, d, 0, 0); if (scene.still) { scene.step(0.05); scene.draw(g); } });
     const paint = (now: number) => { if (!document.hidden) { scene.step(Math.min(0.05, (now - last) / 1000)); scene.draw(g); } last = now; frame = requestAnimationFrame(paint); };
     const beat = scene.still ? undefined : setInterval(() => {
-      const to = ids[n % 4]!; n++;
+      const to = ids[n % ids.length]!; n++;
       scene.event(to, n % 3 !== 0, true); scene.attack(n % 14 < 9);
       if (n % 14 === 9) scene.scan();
       if (n % 14 === 11) { scene.prove(to); scene.look(to, "safe"); setTimeout(() => scene.look(to, "calm"), 3200); }

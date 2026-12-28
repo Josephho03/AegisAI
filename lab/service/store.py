@@ -21,6 +21,10 @@ FIXTURES: dict[str, dict[str, str]] = {
     "cfg-portal": {"file": "portal-config.json", "kind": "config", "baseline_id": "base-cfg-portal-v1"},
     "doc-payroll": {"file": "payroll-sample.txt", "kind": "document", "baseline_id": "base-doc-payroll-v1"},
     "doc-handbook": {"file": "handbook.txt", "kind": "document", "baseline_id": "base-doc-handbook-v1"},
+    "doc-contracts": {"file": "contracts.txt", "kind": "document", "baseline_id": "base-doc-contracts-v1"},
+    "doc-clients": {"file": "client-list.txt", "kind": "document", "baseline_id": "base-doc-clients-v1"},
+    "doc-invoices": {"file": "invoices.txt", "kind": "document", "baseline_id": "base-doc-invoices-v1"},
+    "web-checkout": {"file": "checkout-page.html", "kind": "page", "baseline_id": "base-web-checkout-v1"},
 }
 
 ACCOUNTS: dict[str, str] = {
@@ -28,11 +32,20 @@ ACCOUNTS: dict[str, str] = {
     "acct-devin": "Devin Okafor",
     "acct-imani": "Imani Castell",
     "acct-svc-report": "Reporting service",
+    "acct-noor": "Noor Haddad",
+    "acct-lena": "Lena Park",
+    "acct-theo": "Theo Lindqvist",
+    "acct-priya": "Priya Raman",
 }
+# Not part of the company. It exists only after an intruder creates it.
+UNAPPROVED_ACCOUNTS: dict[str, str] = {"acct-support2": "Support Two"}
 
 APPROVED_ACL: dict[str, list[str]] = {
     "doc-payroll": ["acct-mara", "acct-svc-report"],
     "doc-handbook": list(ACCOUNTS),
+    "doc-contracts": ["acct-mara", "acct-noor", "acct-priya", "acct-svc-report"],
+    "doc-clients": ["acct-mara", "acct-noor", "acct-priya", "acct-svc-report"],
+    "doc-invoices": ["acct-mara", "acct-noor", "acct-svc-report"],
 }
 
 CONFIG_SCHEMA: dict[str, type] = {
@@ -83,10 +96,13 @@ class LabStore:
             CREATE TABLE IF NOT EXISTS snapshots(id TEXT PRIMARY KEY, resource TEXT, state_hash TEXT, body TEXT);
             CREATE TABLE IF NOT EXISTS results(idem_key TEXT PRIMARY KEY, body TEXT);
             CREATE TABLE IF NOT EXISTS faults(name TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS truth(event_id TEXT PRIMARY KEY, run_id TEXT, hostile INTEGER, step INTEGER);
             """
         )
         if not self.db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone():
             self.reset()
+        else:
+            self.upgrade()
 
     # ---- transactions -------------------------------------------------------------
     @contextmanager
@@ -102,7 +118,7 @@ class LabStore:
 
     def reset(self) -> None:
         with self.tx():
-            for table in ("accounts", "sessions", "acl", "log", "snapshots", "results", "faults"):
+            for table in ("accounts", "sessions", "acl", "log", "snapshots", "results", "faults", "truth"):
                 self.db.execute(f"DELETE FROM {table}")  # noqa: S608 - constant names
             self.db.executemany(
                 "INSERT INTO accounts VALUES (?,?,'active')", [(k, v) for k, v in ACCOUNTS.items()]
@@ -111,6 +127,19 @@ class LabStore:
                 self.db.executemany("INSERT INTO acl VALUES (?,?)", [(doc, a) for a in accounts])
             for fixture_id in FIXTURES:
                 self.write_live(fixture_id, self.approved_bytes(fixture_id))
+
+    def upgrade(self) -> None:
+        """A lab kept from an older version gets the people and files it lacks. Everything else stays as it is."""
+        with self.tx():
+            known = {r["id"] for r in self.db.execute("SELECT id FROM accounts")}
+            fresh = [a for a in ACCOUNTS if a not in known]
+            self.db.executemany("INSERT INTO accounts VALUES (?,?,'active')", [(a, ACCOUNTS[a]) for a in fresh])
+            for fixture_id in FIXTURES:
+                missing = not self._live_path(fixture_id).exists()
+                if missing:
+                    self.write_live(fixture_id, self.approved_bytes(fixture_id))
+                wanted = [a for a in APPROVED_ACL.get(fixture_id, []) if missing or a in fresh]
+                self.db.executemany("INSERT OR IGNORE INTO acl VALUES (?,?)", [(fixture_id, a) for a in wanted])
 
     # ---- files --------------------------------------------------------------------
     def _live_path(self, fixture_id: str) -> Path:
@@ -178,6 +207,11 @@ class LabStore:
             raise LabError(404, "unknown_account", "Account is not registered in this lab")
         return row
 
+    def accounts(self) -> list[dict[str, str]]:
+        """Everyone who can sign in now, in the company's order, then any account nobody approved."""
+        rows = {r["id"]: dict(r) for r in self.db.execute("SELECT id, name, status FROM accounts")}
+        return [rows.pop(a) for a in ACCOUNTS if a in rows] + [rows[a] for a in sorted(rows)]
+
     def acl(self, doc_id: str) -> list[str]:
         rows = self.db.execute("SELECT account_id FROM acl WHERE doc_id=? ORDER BY account_id", (doc_id,))
         return [r["account_id"] for r in rows]
@@ -242,8 +276,8 @@ class LabStore:
 
     def full_state(self) -> dict[str, Any]:
         resources = (
-            [f"account:{a}" for a in ACCOUNTS]
-            + [f"sessions:{a}" for a in ACCOUNTS]
+            [f"account:{a['id']}" for a in self.accounts()]
+            + [f"sessions:{a['id']}" for a in self.accounts()]
             + [f"acl:{d}" for d in APPROVED_ACL]
             + [f"file:{f}" for f in FIXTURES]
         )
@@ -289,12 +323,13 @@ class LabStore:
         return row["resource"]
 
     # ---- event log ------------------------------------------------------------------
-    def emit(self, run_id: str | None, **event: Any) -> None:
+    def emit(self, run_id: str | None, **event: Any) -> str:
         event_id = f"lab_{uuid.uuid4().hex[:20]}"
         body = {"source_event_id": event_id, "timestamp": now(), "lab_run_id": run_id, **event}
         self.db.execute(
             "INSERT INTO log(id, run_id, body) VALUES (?,?,?)", (event_id, run_id, json.dumps(body))
         )
+        return event_id
 
     def events(self, run_id: str) -> list[dict[str, Any]]:
         rows = self.db.execute("SELECT body FROM log WHERE run_id=? ORDER BY seq", (run_id,))

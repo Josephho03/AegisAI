@@ -23,6 +23,7 @@ const STATUS: Record<string, [Tone, typeof Info]> = {
   RESOLVED: ["good", ShieldCheck], VERIFIED: ["good", ShieldCheck], CONTAINED: ["info", CircleCheck], APPROVED: ["info", CheckIcon], FAILED: ["bad", CircleX], VERIFY_FAILED: ["bad", CircleX], BLOCKED: ["bad", CircleX],
   DENIED: ["bad", CircleX], ROLLBACK_PENDING: ["bad", AlertTriangle], AWAITING_APPROVAL: ["warn", CircleDot], PROPOSED: ["warn", CircleDot], ROLLED_BACK: ["warn", CircleDot], EXECUTING: ["info", CircleDot], VERIFYING: ["info", CircleDot],
   healthy: ["good", CircleCheck], degraded: ["warn", AlertTriangle], unhealthy: ["bad", CircleX], active: ["good", CircleCheck], suspended: ["warn", CircleX],
+  completed: ["good", CircleCheck], solving: ["warn", CircleDot], abandoned: ["", CircleX], running: ["info", CircleDot], failed: ["bad", CircleX],
 };
 export function Status({ value }: { value: string }) {
   const [tone, Icon] = STATUS[value] ?? ["", CircleDot];

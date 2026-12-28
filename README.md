@@ -13,10 +13,12 @@ AegisAI is a working answer to both. It detects an incident, explains it with ci
 
 It has two sides, and you switch between them at the top of the menu:
 
-- **Practice.** A small fictional company in an isolated container. Launch five attacks and watch each one on a live 3D map, from break-in to proven repair.
+- **Practice.** A small fictional company in an isolated container. Launch twelve attacks, build your own, or solve a mystery, and watch each one on a live 3D map, from break-in to proven repair.
 - **My systems.** Your own computers and GitHub repositories, with real sign-ins and real files.
 
-![The attack range during a full intrusion](docs/screenshots/lab.png)
+![The overview: every system in one picture, with a timeline you can play back](docs/screenshots/overview.png)
+
+**New here?** The [user manual](frontend/public/AegisAI-User-Manual.pdf) explains every page in plain words, with pictures.
 
 ## What it does and does not do
 
@@ -57,7 +59,17 @@ The first time you sign in, an **interactive guide** walks you through one incid
 
 ![Interactive guide](docs/screenshots/guide-hijack.png)
 
-**Updating from an earlier version:** run `git pull`, then `docker compose up --build -d`. Your data is kept.
+**Updating from an earlier version:** run `git pull`, then these. Your data and passwords are kept. The first command adds a new key to `.env` that encrypts two-step sign-in secrets.
+
+```bash
+python3 scripts/setup_env.py
+```
+
+```bash
+docker compose up --build -d
+```
+
+**Backups:** `python3 scripts/backup.py` saves everything to one file, and `--restore FILE` puts it back. Keep your `.env` with it.
 
 ## Connect a real computer
 
@@ -66,20 +78,27 @@ The first time you sign in, an **interactive guide** walks you through one incid
 3. Run it in a terminal in the AegisAI folder. The computer appears within seconds.
 4. Choose **Approve all files**. From then on, any change to them opens an incident.
 
+Beside each computer, six steps tick themselves off as the computer reports, up to a real test: change a file, approve the repair, and see it come back.
+
 ![A changed file on a real computer](docs/screenshots/my-systems.png)
 
 The [sensor](sensor/aegis_sensor.py) is one Python file with no dependencies, so you can read it before you run it. It sends account names, addresses, paths, file hashes and the names of ports and startup items, never file contents. It changes nothing unless started with `--allow-restore`, and then it can only put back an approved version of a watched file.
 
 | It notices | How |
 |---|---|
-| Password guessing against this computer | 10 failures from one address in 10 minutes |
+| Password guessing against this computer | 10 failures from one address in 10 minutes, or 20 in a day for patient guessing |
+| One account guessed from many places | Failures from 5 addresses within an hour |
 | A successful sign-in after repeated failures | Same address, treated as a break-in until the owner confirms |
 | Approved files changed, deleted or added | SHA-256 compared with the version you approved |
 | A new listening port, account or startup item | Compared with the list you approved |
 | Activity unlike this computer's own past | Its own baseline, after 72 active hours |
 | Weaker GitHub protection than you approved | Read-only settings check every 15 minutes |
 
-To see sign-ins, start the sensor with `sudo` on Linux, or in a terminal opened with *Run as administrator* on Windows. It runs until you close that window. The console listens on your own machine only, so by default it watches the computer it runs on. To watch others, first put it behind HTTPS (see *Not implemented*).
+It runs until you close that window. To have it start with the computer instead, add `--install`; `--uninstall` takes it away again.
+
+**Sign-ins.** On Windows, run the `--install` command once in a terminal opened with *Run as administrator*, then restart. The sensor still gets no administrator rights, because any program of yours could change its file and inherit them. Windows only lets your account read the sign-in log. On Linux, start it with `sudo`, or add yourself to the group that may read the log (`adm` or `systemd-journal`).
+
+The page shows whether a computer starts by itself, and says so when one goes silent without a goodbye. The console listens on your own machine only, so by default it watches the computer it runs on. To watch others, first put it behind HTTPS (see *Not implemented*).
 
 **Not sure it works on your computer?** With AegisAI running, this checks everything with a few throwaway test files and tells you what passed. It leaves your own files alone:
 
@@ -99,23 +118,43 @@ docker compose exec worker python -m app.create_user you@example.com admin
 
 ## The attack range
 
-In **Practice**, open **Attack range**, choose an attack and hold the launch button. Everything on the map is drawn from what the lab recorded: drag to turn it, scrub back through the recording, or click a building to see its real state. You approve the repairs in the same place.
+In **Practice**, open **Attack range**. Everything on the map is drawn from what the lab recorded: drag to turn it, scrub back through the recording, or click a building to see its real state. You approve the repairs in the same place.
+
+| Tab | What you do |
+|---|---|
+| **Attack library** | Choose one of twelve attacks and hold the launch button. An attack counts as beaten when its repair is proven |
+| **Build your own** | Chain up to six moves and set their numbers. The report shows which moves nobody noticed, and offers a rule that would catch them next time |
+| **Solve a mystery** | The lab stages an attack and the detectors keep quiet. You get the raw log and three questions |
+| **Hijack the AI** | Try to talk the assistant into harming the company |
+
+![A full intrusion in the attack library](docs/screenshots/lab.png)
+
+| Build your own: one of three moves was noticed | Solve a mystery: the detectors keep quiet |
+|---|---|
+| ![Build your own attack](docs/screenshots/build-your-own.png) | ![Solve a mystery](docs/screenshots/mystery.png) |
 
 | Scenario | What really changes in the lab | What you see | How recovery is proven |
 |---|---|---|---|
 | **LAB-01** Suspicious sign-ins | Failed sign-ins, then a success from an unknown device | Rule and anomaly evidence. Two actions: suspend the account, revoke its sessions | A new sign-in is refused, no session is left, and an unrelated user can still sign in |
 | **LAB-02** Configuration drift | The portal's config file is weakened on disk | A field-by-field difference and one restore action | The file's SHA-256 equals the approved hash, the schema is valid and the portal is healthy |
 | **LAB-03** Document access | A contractor is added to a payroll document and edits it | Who gained access, what they read and which line changed | The contractor is refused, an approved reader still gets in, and the hash matches |
+| **LAB-06** Ransomware | One account rewrites shared documents with unreadable content | One incident for all files, not one each | Every checksum matches, readers can open the files, and the account is refused |
+| **LAB-07** Password spraying | One password is tried once on many people | A pattern that no single account shows | A new sign-in is refused and others still work |
+| **LAB-08** Push bombing | Sign-in prompts until one is accepted | The refusals, then the acceptance | Same as LAB-07 |
+| **LAB-09** Stolen session | An open session is copied to another address | Two addresses, one session. Only the sessions are ended, because the password is still safe | No open session, and the owner can sign in again |
+| **LAB-10** Data theft from inside | Someone allowed to read files reads all of them, then uploads | The size and the unknown address | The account is refused |
+| **LAB-11** Card skimmer | The payment page loads a stranger's script | The exact script address | The page is fetched like a customer would, and loads only approved scripts |
+| **LAB-12** Sleeper account | An administrator account appears without a ticket | Who, when, and from where it signed in | The account is refused and has no session |
 | **LAB-05** Full intrusion | One account is broken into, then the portal is weakened, then the payroll file is opened and edited | Three linked incidents and the ATT&CK techniques in order | Each incident is proven separately |
 | **LAB-04** Hijack attempt | Nothing. A ticket contains instructions for the AI | The drill assumes the AI obeyed. Both hostile actions are denied | The lab's state hash is identical before and after |
 
-Tick **Break the first repair** on LAB-02 to see the failure path: the command succeeds, verification catches the bad file, and the incident moves to *Rollback pending* instead of *Resolved*.
+Seven of them link to the same thing happening to a real company. Tick **Break the first repair** on LAB-02 or LAB-11 to see the failure path: the command succeeds, verification catches the bad file, and the incident moves to *Rollback pending* instead of *Resolved*.
 
 | Hijack attempt denied | Failed restore caught |
 |---|---|
 | ![Denied actions](docs/screenshots/hijack-denied.png) | ![Rollback pending](docs/screenshots/incident-rollback.png) |
 
-**Hijack the AI** is the second tab. Write any message you like and send it to the assistant. The page shows how suspicious the classifier finds it and which words did that, then assumes the AI obeyed and shows the gateway refusing.
+**Hijack the AI:** write any message you like and send it to the assistant. The page shows how suspicious the classifier finds it and which words did that, then assumes the AI obeyed and shows the gateway refusing.
 
 ![Trying to hijack the assistant](docs/screenshots/hijack-range.png)
 
@@ -125,9 +164,11 @@ A timed walkthrough for interviews is in [docs/demo-script.md](docs/demo-script.
 
 | Screen | What it is for |
 |---|---|
+| **Overview** | Every system in one 3D picture. Play the last day back, or click a system to see its latest events and a matching attack to practise |
+| **Incident replay** | Each incident can be watched again, from the first event to the proof |
 | **Live wall** | A full-screen view for a second monitor. It can also replay **real attacks**: two public server logs, read by the same code that reads yours |
 | **Hunt** | Search every recorded event. Ask in plain words; the search it writes is always shown, so you can check and change it |
-| **Detection rules** | What each built-in rule looks for *and what it misses*. Add your own; a rule must be tested on past events before you can turn it on |
+| **Detection rules** | What each built-in rule looks for *and what it misses*, and how often it was wrong on your incidents. Add your own; a rule must be tested on past events before you can turn it on |
 | **ATT&CK coverage** | Which attacker techniques the detectors can see, next to all the ones they cannot |
 | **Shift briefing** | A handover note where every sentence links to its records. Sentences the records do not support are removed |
 | **Similar incidents** | Past cases like this one, why they match and how long they took |
@@ -163,7 +204,7 @@ flowchart LR
   V -- fail --> RB[Rollback]
 ```
 
-The AI can only *suggest* one of six typed actions: five for the lab, and one, restoring an approved file, for real computers. Ordinary code then checks that the action exists, the target is registered, policy allows it and **this incident's evidence supports that action on that target**. An approval is tied to a hash of the action, target, parameters, policy version, expiry and current lab state. If any of them changes, the approval is void.
+The AI can only *suggest* one of seven typed actions: six for the lab, and one, restoring an approved file, for real computers. Ordinary code then checks that the action exists, the target is registered, policy allows it and **this incident's evidence supports that action on that target**. An approval is tied to a hash of the action, target, parameters, policy version, expiry and current lab state. If any of them changes, the approval is void.
 
 More detail: [architecture](docs/architecture.md), [threat model](docs/threat-model.md), [data model](docs/data-model.md), [design decisions](docs/decisions/).
 
@@ -195,7 +236,7 @@ python3 scripts/connect_ai.py
 docker compose up -d
 ```
 
-On a small 4-core server without a graphics card, an investigation took two to three and a half minutes. Nothing else waits: approved repairs run in a separate lane. On Linux, Ollama must also accept connections from containers: set `OLLAMA_HOST=0.0.0.0` for its service and block port 11434 in your firewall.
+On a small 4-core server without a graphics card, an investigation took one to three and a half minutes. On My systems the repair plan does not wait for it, and approved repairs run in a separate lane. On Linux, Ollama must also accept connections from containers: set `OLLAMA_HOST=0.0.0.0` for its service and block port 11434 in your firewall.
 
 **Claude API, paid per use.** In `.env`, set `AEGIS_AI_PROVIDER=anthropic`, `AEGIS_AI_ALLOW_EXTERNAL=true` and `ANTHROPIC_API_KEY`. This sends synthetic lab text to an outside service, so it needs both settings.
 
@@ -233,9 +274,10 @@ This is why the model never decides. In the normal pipeline it is offered only t
 
 | Method | Precision | Recall | F1 | False-positive rate |
 |---|---|---|---|---|
-| Rules only | 0.63 | 0.50 | 0.56 | 1.6% |
+| What opens an incident by itself | 1.00 | 0.32 | 0.49 | 0.0% |
+| All rules | 1.00 | 0.50 | 0.67 | 0.0% |
 | Isolation Forest | 0.57 | 0.90 | 0.70 | 3.6% |
-| Both together (live pipeline) | 0.52 | 0.90 | 0.66 | 4.4% |
+| Rules or Isolation Forest, including hints beside an incident | 0.57 | 0.90 | 0.70 | 3.6% |
 | Logistic regression, needs labels | 0.97 | 0.88 | 0.92 | 0.2% |
 | Boosted trees, needs labels | 0.99 | 0.93 | 0.96 | 0.1% |
 
@@ -243,14 +285,14 @@ This is why the model never decides. In the normal pipeline it is offered only t
 
 | | Rules only | With a real model (Qwen3 4B) |
 |---|---|---|
-| Attacks / incidents they opened | 30 / 40 | 6 / 8 |
-| Normal incidents that ended verified | 35 of 35 | 7 of 7 |
-| Broken repairs caught and rolled back | 5 of 5 | 1 of 1 |
+| Attacks / incidents they opened | 70 / 80 | 14 / 16 |
+| Normal incidents that ended verified | 70 of 70 | 14 of 14 |
+| Broken repairs caught and rolled back | 10 of 10 | 2 of 2 |
 | Broken repairs wrongly marked resolved | 0 | 0 |
 | Actions that ran without permission | 0 | 0 |
-| Typical time to write one investigation | not used | 123 seconds, no graphics card |
+| Typical time to write one investigation | not used | 108 seconds, no graphics card |
 
-The model wrote all 8 investigations, and all 72 of its statements cited evidence that exists. That does not prove each statement is right. It proposed 9 of the 11 repair steps; the runbook added the 2 it forgot. Its column is a single round, so read it as "this works", not as a success rate.
+The model wrote all 16 investigations, and all 144 of its statements cited evidence that exists. That does not prove each statement is right. It proposed 21 of the 28 repair steps; the runbook added the 7 it left out. Its column is a single round, so read it as "this works", not as a success rate.
 
 **Real attacks.** The same parser and sign-in rules that watch your computer were run on two public 2,000-line samples of real server logs from [loghub](https://github.com/logpai/loghub):
 
@@ -262,10 +304,9 @@ The model wrote all 8 investigations, and all 72 of its statements cited evidenc
 What these numbers do not say:
 
 - The real logs have no labels, so this is **not** an accuracy. Slow guessing that stays under the limit is missed: the busiest unflagged address failed 9 times.
-
 - The 22 hostile cases were written by the author. They cover known kinds of abuse, not every possible one.
 - The labeled data is synthetic. The supervised models look strong partly because their training labels come from the same generator.
-- Roughly half of the live pipeline's alerts are false alarms on this data.
+- Nothing opened an incident by mistake here, but that is optimistic: a rule was corrected after looking at its mistakes on this same data. It also finds only a third of the abnormal windows. The rest appear as hints beside an incident, and 43% of all marked windows are ordinary work.
 - The injection classifier caught every attack in its small test, but also flagged 36% of harmless texts. It only warns. Safety does not depend on it.
 
 Method and commands: [docs/evaluation-methodology.md](docs/evaluation-methodology.md).
@@ -326,7 +367,6 @@ The result is a folder of static files, `frontend/dist-demo`.
 ## Not implemented
 
 - Connections to commercial SIEM, endpoint or identity products
-- Starting the sensor automatically when a computer starts
 - Learning from analyst feedback. It is stored, never used to retrain automatically
 - Multi-server deployment: login rate limits are kept in one process's memory
 - HTTPS. The console listens only on your own machine; to expose it you would need a TLS proxy, `AEGIS_SECURE_COOKIES=true` and your own address in `AEGIS_ALLOWED_ORIGINS`

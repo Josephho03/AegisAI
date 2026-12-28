@@ -6,6 +6,7 @@ read-only capability and, where access is the question, makes real requests as t
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +18,7 @@ from ..lab_client import LabClient
 from ..models import (
     Baseline,
     Execution,
+    Identity,
     Incident,
     LabRun,
     PolicyDecision,
@@ -29,7 +31,8 @@ from ..util import DomainError, new_id, utcnow
 
 SETTLE_SECONDS = 2.0
 CONTROL_ACCOUNT = "acct-mara"
-SECOND_CONTROL = "acct-devin"
+BYSTANDERS = (CONTROL_ACCOUNT, "acct-devin", "acct-imani", "acct-lena", "acct-theo", "acct-noor", "acct-priya")
+SCRIPT = re.compile(r"""<script[^>]*\bsrc=["']([^"']+)["']""", re.I)
 
 
 @dataclass
@@ -66,9 +69,15 @@ def _equal(name: str, expected: Any, observed: Any) -> Check:
     return Check(name, expected == observed, str(expected), str(observed))
 
 
+def _bystander(db: Session, target: str) -> str:
+    """Someone this repair is not about, who could sign in before it. An earlier repair may have suspended the usual choice."""
+    active = set(db.scalars(select(Identity.id).where(Identity.id.in_(BYSTANDERS), Identity.status == "active")))
+    return next((a for a in BYSTANDERS if a != target and a in active), BYSTANDERS[1] if target == CONTROL_ACCOUNT else CONTROL_ACCOUNT)
+
+
 def check_action(db: Session, lab: Any, action: ResponseAction) -> list[Check]:
     kind, target = action.action_type, action.target
-    control = SECOND_CONTROL if target == CONTROL_ACCOUNT else CONTROL_ACCOUNT
+    control = _bystander(db, target)
     if kind == "HOST_RESTORE_FILE":
         approved = db.get(Baseline, action.params["baseline_id"])
         want = approved.content_hash if approved else "missing"
@@ -96,6 +105,11 @@ def check_action(db: Session, lab: Any, action: ResponseAction) -> list[Check]:
         errors = live_file.get("schema_errors", ["not checked"])
         checks.append(Check("Configuration matches schema", not errors, "no errors", ", ".join(errors) or "no errors"))
         checks.append(_equal("Portal health", "healthy", lab.portal_health()["status"]))
+    elif kind == "LAB_RESTORE_APPROVED_PAGE":
+        # The page is fetched the way a customer's browser would, and compared with our own record of its scripts.
+        allowed = baseline.details.get("scripts", []) if baseline else []
+        strange = sorted(set(SCRIPT.findall(lab.checkout_page())) - set(allowed))
+        checks.append(Check("The page a customer receives loads only approved scripts", not strange, "none added", ", ".join(strange) or "none added"))
     else:
         checks.append(_equal(f"Approved account {CONTROL_ACCOUNT} opening {target}", "opened",
                              _try_open(lab, CONTROL_ACCOUNT, target)))
