@@ -10,7 +10,7 @@ from ..db import Base
 from ..incidents.state import NEXT_STEP
 from ..models import Approval, Asset, Execution, Incident, PolicyDecision, ResponsePlan, VerificationCheck
 from ..plans.catalog import CATALOG
-from ..plans.service import plan_actions
+from ..plans.service import expired, plan_actions
 from ..policies.gateway import active_policy, approvals_needed, approvers
 from ..util import utcnow
 
@@ -40,9 +40,8 @@ def asset_names(db: Session, workspace_id: str) -> dict[str, str]:
     return {i: n for i, n in db.execute(select(Asset.id, Asset.name).where(Asset.workspace_id == workspace_id))}
 
 
-def plan_row(plan: ResponsePlan) -> dict[str, Any]:
-    """`expired`: nobody closed the plan, but its time ran out, so nothing in it can be approved or run any more."""
-    return {**row(plan), "expired": plan.status == "open" and utcnow() >= plan.expires_at}
+def plan_row(db: Session, plan: ResponsePlan, workspace_id: str) -> dict[str, Any]:
+    return {**row(plan), "expired": expired(db, plan, workspace_id)}
 
 
 def plan_full(db: Session, plan: ResponsePlan) -> dict[str, Any]:
@@ -61,7 +60,7 @@ def plan_full(db: Session, plan: ResponsePlan) -> dict[str, Any]:
                         "approval": row(approval) if approval else None, "approved_by": named, "approvals_needed": approvals_needed(policy, a.action_type),
                         "execution": row(execution) if execution else None,
                         "checks": [row(c) for c in checks]})
-    return {**plan_row(plan), "actions": actions}
+    return {**plan_row(db, plan, incident.workspace_id), "actions": actions}
 
 
 def paged(db: Session, stmt: Any, page: int, size: int) -> tuple[list[Any], int]:

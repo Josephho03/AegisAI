@@ -40,7 +40,7 @@ SYSTEM = (
     "plain sentences, the most urgent first. Name the ids of the facts each sentence uses. Repeat numbers exactly as they are "
     "written and do not add, estimate or total anything yourself. Do not say that something is safe or resolved unless a fact says so.")
 _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
-_SOURCE = re.compile(r"^\s*F\d+\s*:\s*|\s*[(\[]\s*F\d+(?:\s*(?:,|and|&)?\s*F\d+)*\s*[)\]]")  # "F1: ..." or "(F2, F5)": a source, not a number in the text
+_SOURCE = re.compile(r"^\s*F\d+\s*:\s*|\s*[(\[]\s*F\d+(?:(?:\s*(?:,|and|&)\s*|\s+)F\d+)*\s*[)\]]")  # "F1: ..." or "(F2, F5)": a source, not a number
 
 
 def collect(db: Session, workspace_id: str, hours: int) -> list[dict[str, str]]:

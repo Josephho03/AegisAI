@@ -69,7 +69,7 @@ python3 scripts/setup_env.py
 docker compose up --build -d
 ```
 
-**Backups:** `python3 scripts/backup.py` saves everything to one file, and `--restore FILE` puts it back. Keep your `.env` with it.
+**Backups:** `python3 scripts/backup.py` saves everything to one file, and `--restore FILE` puts it back. Keep a copy of your `.env` too, in a different safe place.
 
 ## Connect a real computer
 

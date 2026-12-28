@@ -24,9 +24,15 @@ test("16. a patient attack goes unnoticed until a rule is added for it", async (
   await page.getByRole("button", { name: "Rules", exact: true }).click();
   const launch = page.getByRole("button", { name: /Launch your attack/ });
   await launch.hover(); await page.mouse.down(); await expect(page).toHaveURL(/run=/); await page.mouse.up();
-  await expect(page.getByText("0 of 3")).toBeVisible();
+  await expect(async () => { // the verdict waits for the attack to be shown, so skip to its end
+    await page.getByLabel("Position in the recording").press("End", { timeout: 1000 });
+    await expect(page.getByText("0 of 3")).toBeVisible({ timeout: 500 });
+  }).toPass();
   await page.getByRole("button", { name: "Add a rule for this and try again" }).first().click();
-  await expect(page.getByText("1 of 3")).toBeVisible({ timeout: 40_000 });
+  await expect(async () => {
+    await page.getByLabel("Position in the recording").press("End", { timeout: 1000 });
+    await expect(page.getByText("1 of 3")).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 40_000 });
   await expect(page.getByText(/Caught by your rule/)).toBeVisible();
 });
 

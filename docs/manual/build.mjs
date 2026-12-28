@@ -9,7 +9,7 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url)), draft = here("./
 const source = readFileSync(here("./manual.html"), "utf8");
 let n = 0;
 const text = source.replace(/<h2>(.*?)<\/h2>/g, (_, t) => `<h2 id="s${++n}">${t}</h2>`), heads = [...text.matchAll(/<h2 id="(s\d+)">(.*?)<\/h2>/g)].map((m) => [m[1], m[2]]);
-const plain = (t) => t.replace(/&amp;/g, "&").replace(/<[^>]+>/g, "");
+const plain = (t) => t.split(/[<>]/).filter((_, i) => i % 2 === 0).join("").replace(/&amp;/g, "&");
 const browser = await chromium.launch(), page = await browser.newPage();
 async function make(pages) {
   const list = `<ol>${heads.map(([id, t]) => `<li><a href="#${id}">${t}</a><i></i><span>${pages[id] ?? "00"}</span></li>`).join("")}</ol>`;

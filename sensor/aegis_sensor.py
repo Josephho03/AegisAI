@@ -48,13 +48,15 @@ UTC = timezone.utc  # noqa: UP017 - keeps the sensor working on Python 3.9
 
 # ---- sign-in records -------------------------------------------------------------------------------
 
+# A stranger may choose any text as user name, such as "x from 8.8.8.8 port 22" or "Accepted password for root from ...". So each
+# pattern counts only at the start of the message, and the address is the last one in it, which the server itself wrote.
 _SSH = re.compile(
-    r"(?P<what>Failed|Accepted) (?P<method>\S+) for (?P<invalid>invalid user )?(?P<user>.*?) "
+    r"^(?P<what>Failed|Accepted) (?P<method>\S+) for (?P<invalid>invalid user )?(?P<user>.*) "
     r"from (?P<ip>[0-9A-Fa-f.:]+)(?:%\S+)? port \d+")
-_PAM_FAIL = re.compile(r"pam_unix\((?P<svc>[\w.-]+):auth\): authentication failure;.*?(?:rhost=(?P<ip>\S*))?\s+user=(?P<user>\S+)")
-_PAM_OLD = re.compile(r"authentication failure;.*?rhost=(?P<ip>\S+)(?:\s+user=(?P<user>\S+))?")
-_PAM_OPEN = re.compile(r"pam_unix\((?P<svc>login|gdm-password|lightdm|sddm):session\): session opened for user (?P<user>[^\s(]+)")
-_REPEAT = re.compile(r"message repeated (?P<n>\d+) times: \[ (?P<text>.*)\]\s*$")
+_PAM_FAIL = re.compile(r"^pam_unix\((?P<svc>[\w.-]+):auth\): authentication failure;.*?(?:rhost=(?P<ip>\S*))?\s+user=(?P<user>\S+)")
+_PAM_OLD = re.compile(r"^authentication failure;.*?rhost=(?P<ip>\S+)(?:\s+user=(?P<user>\S+))?")
+_PAM_OPEN = re.compile(r"^pam_unix\((?P<svc>login|gdm-password|lightdm|sddm):session\): session opened for user (?P<user>[^\s(]+)")
+_REPEAT = re.compile(r"^message repeated (?P<n>\d+) times: \[ (?P<text>.*)\]\s*$")
 _LINE = re.compile(
     r"^(?P<ts>[A-Z][a-z]{2}\s+\d+ \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) \S+ (?P<proc>[\w./()-]+?)(?:\[\d+\])?: (?P<msg>.*)$")
 _MONTHS = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}

@@ -10,6 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from app.audit.service import verify_chain
 from app.db import engine
 from app.models import AuditEvent, Execution, Job, Policy, ResponseAction, ResponsePlan
+from app.policies.gateway import active_policy
 from app.recovery.service import execute_action
 from app.util import utcnow
 
@@ -147,12 +148,30 @@ def test_changed_lab_state_makes_the_approval_stale(ready, lab):
 
 
 def test_policy_change_voids_open_plans(ready, as_role, db, lab):
-    api, _, action, before = ready
+    api, inc, action, before = ready
     approve(api, action)
     settings = db.scalars(select(Policy.settings).where(Policy.active.is_(True), Policy.workspace_id == "ws-lab")).one()
     as_role("admin").post("/policies", {"settings": {**settings, "enabled_actions": []}, "reason": "Freeze all actions"})
+    assert api.get(f"/incidents/{inc['id']}").json()["plans"][0]["expired"] is True
     api.post(f"/actions/{action['id']}/execute")
     assert_blocked(api, action["id"], before, lab, "POLICY_CHANGED")
+
+
+def test_a_plan_from_before_an_update_is_replaced_before_anyone_approves_it(ready, db):
+    """An update can bring a new policy. The page must offer a fresh plan at once, not after an approval that cannot work."""
+    api, inc, action, _ = ready
+    old = active_policy(db, "ws-lab")
+    old.active = False
+    db.flush()
+    db.add(Policy(id="pol_next", workspace_id="ws-lab", version=old.version + 1, settings=old.settings, active=True, changed_by="setup", created_at=utcnow()))
+    db.commit()
+    assert api.get(f"/incidents/{inc['id']}").json()["plans"][0]["expired"] is True
+    refused = approve(api, action)
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "plan_expired"
+    fresh = api.post(f"/incidents/{inc['id']}/plans", {"source": "runbook"}).json()
+    assert fresh["expired"] is False
+    approve_and_run(api, fresh["actions"][0])
+    assert api.get(f"/incidents/{inc['id']}").json()["status"] == "RESOLVED"
 
 
 def test_duplicate_execution_has_one_effect(ready, db):

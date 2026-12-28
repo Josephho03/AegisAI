@@ -168,14 +168,19 @@ def _approve(db: Session, plan: ResponsePlan, action: ResponseAction, actor: Act
         db.flush()
 
 
+def expired(db: Session, plan: ResponsePlan, workspace_id: str) -> bool:
+    """Nobody closed the plan, but nothing in it can be approved or run any more: its time ran out, or it was made under another policy."""
+    return plan.status == "open" and (utcnow() >= plan.expires_at or plan.policy_version != active_policy(db, workspace_id).version)
+
+
 def decide(db: Session, actor: Actor, action_id: str, decision: str, reason: str, reviewed_hash: str
            ) -> tuple[Incident, ResponseAction]:
     """Record a human decision on the exact action the reviewer saw."""
     incident, plan, action = load_action(db, actor.workspace_id, action_id, lock=True)
     if incident.status != "AWAITING_APPROVAL" or action.status != "PROPOSED":
         raise DomainError(409, "not_reviewable", f"This action is {action.status.lower()} and cannot be reviewed now.")
-    if plan.status != "open" or utcnow() >= plan.expires_at:
-        raise DomainError(409, "plan_expired", "This plan is too old to approve, because things may have changed since it was made. Make a fresh plan and review that one.")
+    if plan.status != "open" or expired(db, plan, incident.workspace_id):
+        raise DomainError(409, "plan_expired", "This plan is too old to approve, because the system or the policy may have changed since it was made. Make a fresh plan and review that one.")
     if reviewed_hash != action.action_hash or action_hash(plan, action) != action.action_hash:
         raise DomainError(409, "action_changed", "The action differs from the one you reviewed. Reload and review again.")
     needed = approvals_needed(active_policy(db, incident.workspace_id), action.action_type)

@@ -161,7 +161,7 @@
 <tr><td><b>Rollback pending</b></td><td>The repair did not fix it</td><td><b>Yes</b>: press Review rollback</td></tr>
 <tr><td>Rolled back</td><td>The repair was undone. The problem is still there</td><td>Yes: reopen it and try again</td></tr>
 <tr><td>Dismissed</td><td>Closed without a repair</td><td>No</td></tr></table>
-<div class="box"><b>"This plan expired."</b> A plan is valid for 30 minutes, because the world may have changed since. Press <b>Make a fresh plan</b> and approve that one.</div>
+<div class="box"><b>"This plan expired."</b> A plan is valid for 30 minutes, because things may have changed since. Updating AegisAI ends open plans too. Press <b>Make a fresh plan</b> and approve that one.</div>
 <h3>More on this page</h3>
 <ul class="parts"><li><b>Similar incidents</b> shows earlier cases that look alike, and how they ended.</li><li><b>Report</b> makes a clean summary to print or to save as a PDF.</li><li><b>Owner</b> says who takes care of it. Press <b>Take it</b> to choose yourself.</li><li><b>Investigate again</b> collects everything once more, for example after you connected an AI model.</li></ul>
 <h3>Response</h3>
@@ -200,7 +200,9 @@
 <p>This command tests everything with a few throwaway files and tells you what passed. It leaves your own files alone. For sign-ins, run it as administrator.</p>
 <pre>python scripts/check_sensor.py</pre>
 <h3>GitHub repositories</h3>
-<p>Press <b>Watch a repository</b> and type its name, such as <kbd>yourname/yourproject</kbd>. Approve its current settings. If somebody weakens them later, for example makes a private repository public, you get an incident. AegisAI only looks and never changes anything on GitHub.</p>
+<p>Type its name into the box, such as <kbd>yourname/yourproject</kbd>, and press <b>Watch</b>. Approve its current settings. If somebody weakens them later, for example makes a private repository public, you get an incident. AegisAI only looks and never changes anything on GitHub.</p>
+<h3>After an update of AegisAI</h3>
+<p>The sensor is updated together with AegisAI, but a sensor that is already running keeps the old version. The page then says <b>A newer sensor is ready</b>. Stop it with <kbd>Ctrl</kbd> + <kbd>C</kbd> and start it again with the same command as before, but without <kbd>--enroll</kbd> and its code. If it starts by itself, restart the computer.</p>
 <h3>When a computer goes quiet</h3>
 <p>If you stop the sensor yourself, the page says so calmly. If it goes silent without a goodbye, you get a warning: the computer may only be off, but an attacker could also have stopped it.</p>
 

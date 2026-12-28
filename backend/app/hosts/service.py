@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta
+from functools import cache
 from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -12,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..audit.service import Actor, activity, record
+from ..config import get_settings
 from ..models import Asset, Baseline, HostFile, Identity, Incident, Sensor
 from ..telemetry.service import EventIn
 from ..util import DomainError, digest, new_id, plural, utcnow
@@ -266,12 +269,27 @@ def refresh_health(db: Session, sensor: Sensor) -> None:
         asset.health = "unknown" if not is_online(sensor) else "degraded" if c["changed"] or inventory.view(sensor)["new"] else "healthy"
 
 
+@cache
+def newest_sensor() -> str:
+    """The version of the sensor file that comes with this AegisAI."""
+    path = get_settings().sensor_dir / "aegis_sensor.py"
+    found = re.search(r'^VERSION = "([\d.]+)"', path.read_text(encoding="utf-8"), re.MULTILINE) if path.is_file() else None
+    return found[1] if found else ""
+
+
+def _update(sensor: Sensor) -> str | None:
+    """The newer version, when a computer still runs an old sensor. What the sensor says about itself is only compared, never trusted."""
+    def number(text: str) -> list[int]:
+        return [int(n) for n in re.findall(r"\d{1,6}", text)]
+    return newest_sensor() if sensor.version and number(sensor.version) < number(newest_sensor()) else None
+
+
 def view(db: Session, sensor: Sensor) -> dict[str, Any]:
     asset = db.get(Asset, sensor.asset_id)
     state = "revoked" if sensor.revoked else "waiting" if sensor.key_hash is None else "online" if is_online(sensor) else "offline"
     stamp: datetime | None = sensor.last_seen
     return {"id": sensor.id, "asset_id": sensor.asset_id, "name": asset.name if asset else "", "state": state, "platform": sensor.platform,
-            "version": sensor.version, "folders": sensor.folders, "allow_restore": sensor.allow_restore, "autostart": sensor.autostart,
+            "version": sensor.version, "update": _update(sensor), "folders": sensor.folders, "allow_restore": sensor.allow_restore, "autostart": sensor.autostart,
             "stopped_at": sensor.stopped_at.isoformat() if sensor.stopped_at else None, "silent_since": sensor.silent_since.isoformat() if sensor.silent_since else None, "sources": sensor.sources,
             "last_seen": stamp.isoformat() if stamp else None, "health": asset.health if asset else "unknown", "counts": counts(db, sensor),
             "inventory": {k: v for k, v in inventory.view(sensor).items() if k != "items"}, "tried": _tried(db, sensor)}

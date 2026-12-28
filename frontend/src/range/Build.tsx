@@ -51,14 +51,15 @@ export function Build({ d, tabs }: { d: Scenarios; tabs: ReactNode }) {
 
 function Builder({ d, k, tabs }: { d: Scenarios; k: Drills; tabs: ReactNode }) {
   const [p, setP] = useSearchParams(), act = useAct(), [steps, setSteps] = useState<Step[]>(() => (DEMO ? null : restore(kept(SAVED), k.moves, k.max_steps)) ?? k.presets[0]!.steps);
-  const [mode, setMode] = useState<Mode>("rule_only"), [seed, setSeed] = useState("1"), [adding, setAdding] = useState(false), [resetting, setResetting] = useState(false), [launched, setLaunched] = useState(""), [loaded, setLoaded] = useState(""), [before, setBefore] = useState<{ seen: number; total: number } | null>(null);
+  const [mode, setMode] = useState<Mode>("rule_only"), [seed, setSeed] = useState("1"), [adding, setAdding] = useState(false), [resetting, setResetting] = useState(false), [launched, setLaunched] = useState(""), [loaded, setLoaded] = useState(""), [before, setBefore] = useState<{ seen: number; total: number } | null>(null), [suspense, setSuspense] = useState(false);
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api<Paged<LabRun>>("/lab/runs?size=12") }), id = p.get("run") ?? runs.data?.items.find((r) => r.scenario === "CUSTOM" && (!DEMO || same(r.steps, steps)))?.id ?? "";
   const run = useQuery({ queryKey: ["run", id], queryFn: () => api<LabRunDetail>(`/lab/runs/${id}`), enabled: !!id });
   // An attack opened by its address or from the history brings its own plan along, once.
   const linked = p.get("run"), plan = linked && run.data?.id === linked ? run.data.steps : null;
   if (linked && plan && loaded !== linked) { setLoaded(linked); setSteps(plan); }
   const set = (s: Step[]) => { setSteps(s); keep(SAVED, JSON.stringify(s)); }, aims = useMemo(() => aimsOf(steps.map((s) => k.moves.find((m) => m.id === s.move)?.node ?? "")), [steps, k.moves]);
-  const report = run.data?.report && same(run.data.steps, steps) ? run.data.report : null, blocked = act.error instanceof ApiError && act.error.code === "lab_busy" ? act.error.message : null;
+  // While the attack still plays, the verdict would give the ending away.
+  const report = !suspense && run.data?.report && same(run.data.steps, steps) ? run.data.report : null, blocked = act.error instanceof ApiError && act.error.code === "lab_busy" ? act.error.message : null;
   const start = async () => { const made = await post<LabRun>("/lab/drills/custom", { steps, mode, seed: seedOf(seed) }); setLaunched(made.id); setP({ view: "build", run: made.id }); };
   const launch = () => { setBefore(null); act.mutate(start); };
   const again = (rule: RuleDraft) => { const was = report && { seen: report.seen, total: report.total }; act.mutate(async () => { await post("/rules", { ...rule, severity: "medium", technique: null, opens_incident: true }); await resetLab(); setBefore(was); await start(); }); };
@@ -70,6 +71,6 @@ function Builder({ d, k, tabs }: { d: Scenarios; k: Drills; tabs: ReactNode }) {
       {DEMO && <p className="small faint">These plans were recorded. Run AegisAI yourself to change the steps.</p>}</div>
     <Arm d={d} mode={mode} setMode={setMode} seed={seed} setSeed={setSeed} blocked={blocked} busy={act.isPending || !working} onReset={() => { act.reset(); setResetting(true); }} onFire={launch} label="Launch your attack" /></aside>;
   const extra = (node: string) => { const list = k.moves.filter((m) => aimsOf([m.node]).includes(node)); return list.length > 0 && !DEMO && <div className="stack s"><h3>What an intruder could do here</h3>{list.map((m) => <button key={m.id} className="evrow" disabled={steps.length >= k.max_steps} onClick={() => add(m)}><span><span className="title">{m.label}</span><br /><span className="small muted">{m.detail}</span></span><Plus size={16} aria-label="Add this step" /></button>)}</div>; };
-  return <><Live d={d} tabs={tabs} id={id} fresh={launched === id} onRun={(run) => { setLaunched(""); setP({ view: "build", run }); }} aims={aims} effect={`${plural(steps.length, "step")} that you chose yourself.`} left={left} empty="Put steps together, then hold the launch button." extra={extra} onReset={() => setResetting(true)} pick={(r) => r.scenario === "CUSTOM"} />
+  return <><Live d={d} tabs={tabs} id={id} fresh={launched === id} onRun={(run) => { setLaunched(""); setP({ view: "build", run }); }} aims={aims} effect={`${plural(steps.length, "step")} that you chose yourself.`} left={left} empty="Put steps together, then hold the launch button." extra={extra} onReset={() => setResetting(true)} pick={(r) => r.scenario === "CUSTOM"} onSuspense={setSuspense} />
     {resetting && <ResetDialog onClose={() => setResetting(false)} />}</>;
 }

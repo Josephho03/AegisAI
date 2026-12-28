@@ -40,31 +40,34 @@ Last checked: 28 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend and lab tests | 322 passed |
-| Frontend tests, ESLint, TypeScript | 55 passed, clean. 10 of them play the recordings of the online demo, and one compares its search with the server's answers |
+| Backend and lab tests | 329 passed |
+| Frontend tests, ESLint, TypeScript | 57 passed, clean. 10 of them play the recordings of the online demo, and one compares its search with the server's answers |
 | Online demo in a real browser, from its static files | All five attacks, the failed-repair drill and a file on a real Linux computer played to the end with no open incident left; 19 pages opened without errors, with no sideways scrolling at phone width |
 | ruff, mypy | Clean |
 | Browser tests against two separate Docker installs, on GitHub | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
 | **Sensor on real Windows, Mac and Linux machines, on GitHub** | All 7 checks passed on each: a changed and a deleted file caught, approved, put back and verified; real failed sign-ins, accounts, open ports and startup items read |
 | **A real language model** (Qwen3 4B through Ollama, on this project's 4-core test machine) | Investigation, response proposal, chat, briefing, searches, draft rules and "Hijack the AI" all used it. Two injection runs gave the same result. Details in the [model card](docs/ai-model-card.md) |
-| Security scans on GitHub | All four jobs passed. CodeQL lists 5 findings: 4 read fixed error sentences as internal details, 1 is in a test |
+| Security scans on GitHub | All four jobs passed. CodeQL found one real weakness in version 4, a text pattern that could stall the AI worker, which was fixed. The 5 others were read and are harmless: 4 take fixed error sentences for internal details, 1 is in a test |
 | Browser tests on the production build, on this project's test machine | 23 passed: 18 acceptance, 3 layout, the manual, and a real changed file that was repaired after approval |
 | Six benchmarks | All completed. The response benchmark ran 70 attacks with rules and 14 with a real model: every repair that could work was verified, and all 12 broken ones were rolled back |
-| Backup and restore with Docker Compose | Changed data came back, a table from a newer version was gone, and a damaged file changed nothing |
+| Update of a running version 3 with Docker Compose, with an incident waiting, two-step sign-in and an old sensor | Everything was kept. The incident got a fresh plan and was repaired and verified, the old key still signed in, and the old sensor kept reporting and put a real file back |
+| Backup and restore with Docker Compose, here and on GitHub | Changed data came back, a table from a newer version was gone, and a damaged file changed nothing |
+| Docker restarted under a running AegisAI, on GitHub | All five parts came back by themselves |
+| **The sensor starting by itself, on real Windows and Linux machines, on GitHub** | It started in the background, noticed a changed file and could be removed again. On Windows, an ordinary user without administrator rights was told why sign-ins are hidden, and could read them after joining *Event Log Readers* |
+| The first seven sensor checks on one ordinary Windows 11 PC, with sensor 1.1.1 | All passed. Sensor 1.2.0 has not run there yet |
 
 Checked on version 3 and not repeated:
 
 | Check | Result |
 |---|---|
 | Fresh install with empty volumes | Pass |
-| Upgrade of a running version 2 with an incident waiting for approval | Pass: incident kept, then approved, repaired and verified |
 | Real sensor on Linux: new program and open port against an approved list | Incident opened |
 | Password guessing and a break-in, from log lines written for the test | Both caught |
 
 Checked on version 2 and not repeated: a real GitHub check of this public repository without a token.
 
 ## Not checked
-- **The sensor on an ordinary home or office computer.** The Windows and Mac machines above are GitHub's clean server images. `scripts/check_sensor.py` runs the same check anywhere.
+- **Sensor 1.2.0 on a Mac, and on an ordinary home computer.** GitHub had no Mac free. Version 1.1.1 passed on both a Mac and a Windows 11 PC. `scripts/check_sensor.py` runs the same check anywhere.
 - **The Claude API with a real key.** That adapter was tested with a stand-in only. Ollama was tested with a real model.
 - **Larger local models.** Only Qwen3 4B was measured in full.
 - **GitHub with a token**, against real private settings. That path was tested with stand-in answers.

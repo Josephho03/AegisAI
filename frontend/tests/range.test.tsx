@@ -128,6 +128,19 @@ test("an opened recording brings its own attack along, so the launch button name
   expect(await screen.findByRole("button", { name: /Launch LAB-05/ })).toBeTruthy();
 });
 
+test("the verdict on your own attack waits until the attack has been shown", async () => {
+  const move = { id: "guess", label: "Guess a password", detail: "", node: "identity", params: [] };
+  const recorded = { ...run(), scenario: "CUSTOM", mode: "rule_only", seed: 1, steps: [{ move: "guess" }], report: { seen: 0, total: 1, first_alert_s: null, steps: [{ move: "guess", label: "Guess a password", events: 12, caught_by: [], quiet: false, tip: "", rule: null }] } };
+  server({ "GET /lab/drills": { moves: [move], presets: [{ id: "p", name: "First plan", why: "", steps: [{ move: "guess" }] }], max_steps: 6, choices: [], hint_cost: 10, responses: [], open: null, ranks: [], board: {} }, "GET /lab/runs": { items: [recorded] }, "GET /lab/runs/run_1": recorded });
+  show(<Build d={attacks} tabs={null} />, "/lab?view=build&run=run_1");
+  expect(await screen.findByText("0 of 1")).toBeTruthy(); // an older run opens at its end
+  const reel = screen.getByLabelText("Position in the recording");
+  fireEvent.change(reel, { target: { value: "0" } });
+  await waitFor(() => expect(screen.queryByText("0 of 1")).toBeNull());
+  fireEvent.change(reel, { target: { value: reel.getAttribute("max") } });
+  expect(await screen.findByText("0 of 1")).toBeTruthy();
+});
+
 test("a custom attack opened from its address shows its own plan, and can still be changed", async () => {
   const move = { id: "guess", label: "Guess a password", detail: "", node: "identity", params: [{ name: "tries", min: 1, max: 40, start: 12, unit: "tries" }] };
   const recorded = { ...run(), scenario: "CUSTOM", mode: "rule_only", seed: 1, steps: [{ move: "guess", tries: 33 }], report: null };

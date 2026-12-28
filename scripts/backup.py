@@ -3,8 +3,8 @@
     python scripts/backup.py                      saves to backups/aegis-<date>.dump
     python scripts/backup.py --restore FILE       replaces what is there now, after you type RESTORE
 
-A backup holds real data about your systems. Keep it as safe as the computer itself, together with your .env:
-without the AEGIS_SECRET_KEY in there, two-step sign-in has to be set up again.
+A backup holds real data about your systems. Keep it as safe as the computer itself. Keep a copy of your .env too, in a
+different safe place: without the AEGIS_SECRET_KEY in there, two-step sign-in has to be set up again.
 """
 
 from __future__ import annotations

@@ -36,7 +36,7 @@ export function Approve({ action, onClose }: { action: Action; onClose: () => vo
 /** Its approve button could only fail, so an expired plan offers the one step that helps instead. */
 export function ExpiredPlan({ incident }: { incident: string }) {
   const can = useCan("investigate"), act = useAct("Fresh plan ready. Review it, then approve.");
-  return <Notice tone="warn"><b>This plan expired.</b> A plan is valid for a short time only, because the system may have changed since it was made. A fresh one uses the runbook's standard steps and checks the system again.<div style={{ marginTop: 10 }}><button className="btn primary sm" disabled={!can || act.isPending} title={can ? undefined : "Needs the analyst or responder role"} onClick={() => act.mutate(() => post(`/incidents/${incident}/plans`, { source: "runbook" }))}>{act.isPending ? "Making a plan…" : "Make a fresh plan"}</button></div></Notice>;
+  return <Notice tone="warn"><b>This plan expired.</b> A plan is valid for a short time only, and a new policy or an update ends it too, because things may have changed since it was made. A fresh one uses the runbook's standard steps and checks the system again.<div style={{ marginTop: 10 }}><button className="btn primary sm" disabled={!can || act.isPending} title={can ? undefined : "Needs the analyst or responder role"} onClick={() => act.mutate(() => post(`/incidents/${incident}/plans`, { source: "runbook" }))}>{act.isPending ? "Making a plan…" : "Make a fresh plan"}</button></div></Notice>;
 }
 
 export function ActionCard({ action, incidentStatus, planOpen }: { action: Action; incidentStatus: string; planOpen: boolean }) {

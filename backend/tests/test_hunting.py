@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import timedelta
 
 import pytest
@@ -374,6 +375,14 @@ def test_a_source_written_inside_a_sentence_is_not_a_wrong_number():
                            Sentence(text="F1 had 25 events.", facts=["F1"])], facts)
     assert [k["text"] for k in kept] == ["3 events arrived, and INC-0007 is open.", "3 events arrived."]
     assert dropped == ["4 events arrived.", "F1 had 25 events."]
+
+
+def test_an_unfinished_list_of_sources_cannot_stall_the_worker():
+    """Each further F9 once doubled the time, and an attacker's text can steer what a model writes."""
+    from app.ai.briefing import Sentence, check
+    started = time.perf_counter()
+    check([Sentence(text="(F9" + " F9" * 85, facts=["F9"])], [{"id": "F9", "text": "x", "incident_id": ""}])
+    assert time.perf_counter() - started < 1
 
 
 def test_a_drafted_search_that_only_repeats_the_words_is_replaced():

@@ -48,7 +48,7 @@ def actions(who: Reader, db: Db, queue: str = "awaiting", page: Page = 1, size: 
         plan = db.get(ResponsePlan, a.plan_id)
         incident = db.get(Incident, plan.incident_id) if plan else None
         full = next(x for x in plan_full(db, plan)["actions"] if x["id"] == a.id) if plan else {}
-        out.append({**full, "plan": plan_row(plan) if plan else None,
+        out.append({**full, "plan": plan_row(db, plan, who.workspace_id) if plan else None,
                     "incident": {"id": incident.id, "ref": f"INC-{incident.number:04d}", "title": incident.title, "status": incident.status} if incident else None})
     return {"items": out, "total": total, "page": page, "counts": counts}
 

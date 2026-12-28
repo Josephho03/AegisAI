@@ -80,7 +80,7 @@ test("taking hold of the time slider stops the recording", async () => {
   expect(await screen.findByRole("button", { name: "Play what happened" })).toBeTruthy();
 });
 
-const computer = (extra: Partial<Computer> = {}): Computer => ({ id: "sen_1", asset_id: "a", name: "Laptop", state: "online", platform: "Windows 11", version: "1.2.0", folders: ["C:\\work"], allow_restore: true, sources: { signins: "", error: "Not readable" }, last_seen: T(100), health: "healthy", counts: { files: 3, approved: 0, changed: 0, new: 3 }, inventory: { reported_at: T(99), approved: false, new: 0, unread: [] }, autostart: false, stopped_at: null, silent_since: null, tried: null, ...extra });
+const computer = (extra: Partial<Computer> = {}): Computer => ({ id: "sen_1", asset_id: "a", name: "Laptop", state: "online", platform: "Windows 11", version: "1.2.0", update: null, folders: ["C:\\work"], allow_restore: true, sources: { signins: "", error: "Not readable" }, last_seen: T(100), health: "healthy", counts: { files: 3, approved: 0, changed: 0, new: 3 }, inventory: { reported_at: T(99), approved: false, new: 0, unread: [] }, autostart: false, stopped_at: null, silent_since: null, tried: null, ...extra });
 test("a setup step is ticked only by what the computer reported", () => {
   const done = (c: Computer) => steps(c).filter((s) => s.done).map((s) => s.id);
   expect(done(computer())).toEqual(["connect"]);
@@ -98,6 +98,14 @@ test("the setup opens at the first missing step and gives the command for that c
   await userEvent.click(screen.getByRole("button", { name: "Hide the steps for Laptop" }));
   expect(hide).toHaveBeenCalled();
   expect(localStorage.getItem("aegis-setup")).toBe('["sen_1"]');
+});
+
+test("a computer that still runs an old sensor says what to do", async () => {
+  session.lab = false;
+  server({ "GET /systems": { github_token: false, repositories: [], computers: [computer({ version: "1.1.1", update: "1.2.0" }), computer({ id: "sen_2", asset_id: "b", name: "New one" })] }, "GET /scene": data });
+  show(<Systems />);
+  expect((await screen.findAllByText("A newer sensor is ready."))).toHaveLength(1);
+  expect(screen.getByText(/stop the sensor and start it again/)).toBeTruthy();
 });
 
 test("disconnected computers are out of the way, and a silent one is not explained away", async () => {

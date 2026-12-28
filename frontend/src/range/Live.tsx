@@ -72,12 +72,14 @@ export function ResetDialog({ onClose }: { onClose: () => void }) {
 
 /** One lab run as a picture that plays: the scene, the log, the decisions a person must make, and the recording.
  *  `left` is the panel that chooses what happens next, so the attack library and the attack builder share everything else. */
-export function Live({ d, tabs, id, fresh, onRun, aims, effect, left, empty, extra, onReset, pick }: { d: Scenarios; tabs: ReactNode; id: string; fresh: boolean; onRun: (id: string) => void; aims: NodeId[]; effect: string; left: ReactNode; empty: string; extra?: (node: string) => ReactNode; onReset: () => void; pick?: (run: LabRun) => boolean }) {
+export function Live({ d, tabs, id, fresh, onRun, aims, effect, left, empty, extra, onReset, pick, onSuspense }: { d: Scenarios; tabs: ReactNode; id: string; fresh: boolean; onRun: (id: string) => void; aims: NodeId[]; effect: string; left: ReactNode; empty: string; extra?: (node: string) => ReactNode; onReset: () => void; pick?: (run: LabRun) => boolean; onSuspense?: (yes: boolean) => void }) {
   const can = useCan("lab"), [picked, setPicked] = useState(""), [sound, setSound] = useState(() => kept("aegis-sound") === "1"), [scene] = useState(() => new Scene()), log = useRef<HTMLOListElement>(null);
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api<Paged<LabRun>>("/lab/runs?size=12") });
   const run = useQuery({ queryKey: ["run", id], queryFn: () => api<LabRunDetail>(`/lab/runs/${id}`), enabled: !!id, refetchInterval: (x) => (["queued", "running"].includes(x.state.data?.status ?? "") ? 700 : false) });
   const r = run.data, state = d.state, beats = useMemo(() => (r && r.status !== "solving" ? story(r, state) : []), [r, state]);
   const starting = !!id && fresh && !beats.length && r?.status !== "failed", p = useStory(scene, id, beats, fresh && !!id, starting), { now } = p;
+  const suspense = starting || (p.at < beats.length && (now.phase ?? "attack") === "attack");
+  useEffect(() => { onSuspense?.(suspense); }, [onSuspense, suspense]);
   useEffect(() => { scene.clear(); }, [scene, id]);
   useEffect(() => { scene.aim(p.playing || starting ? [] : aims); }, [scene, aims, p.playing, starting]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [p.at]);

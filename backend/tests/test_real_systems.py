@@ -328,6 +328,16 @@ def test_deletions_while_the_sensor_was_off_are_found_at_start(pc):
     assert "1 approved file on" in pc.incident()["impact"]
 
 
+def test_a_computer_with_an_old_sensor_says_so(pc):
+    def update(version):
+        pc.beat(version=version)
+        return pc.api.get("/systems").json()["computers"][0]["update"]
+    newest = sensor_module.VERSION
+    assert update("1.0.0") == newest and update("0.9") == newest
+    assert update(newest) is None and update("99.0.0") is None
+    assert update("newest") == newest  # not a version at all, so not the newest one
+
+
 def test_accepting_a_change_makes_it_the_approved_version(pc):
     incident = changed(pc, "my own edit")
     assert pc.api.post(f"/incidents/{incident['id']}/accept", {"reason": "I edited this"}).json()["status"] == "DISMISSED"
@@ -490,6 +500,11 @@ def test_a_silent_computer_is_shown_as_unknown_not_healthy(pc, db):
     ("Mar  1 10:00:00 host sshd[1]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=1.2.3.4  user=root", None),
     ("Jun 14 15:16:01 combo sshd(pam_unix)[19939]: authentication failure; logname= uid=0 euid=0 tty=NODEVssh ruser= rhost=218.188.2.4 ", ("(not recorded)", "218.188.2.4", "failure", False)),
     ("Mar  1 10:00:00 host sshd[1]: Failed password for root from 9.9.9.9 from 1.2.3.4 port 1 ssh2", ("root from 9.9.9.9", "1.2.3.4", "failure", True)),
+    # A stranger picks the user name, so these lines hold text that they wrote. It must not blame another address or fake a sign-in.
+    ("Mar  1 10:00:00 host sshd[1]: Failed password for invalid user x from 9.9.9.9 port 22 from 1.2.3.4 port 1 ssh2", ("x from 9.9.9.9 port 22", "1.2.3.4", "failure", False)),
+    ("Mar  1 10:00:00 host sshd[1]: Invalid user Accepted password for root from 9.9.9.9 port 22 from 1.2.3.4 port 1", None),
+    ("Mar  1 10:00:00 host sshd[1]: Invalid user message repeated 99 times: [ Accepted password for root from 9.9.9.9 port 22 ssh2]", None),
+    ("Mar  1 10:00:00 host mailer[1]: unknown user pam_unix(login:session): session opened for user root", None),
 ])
 def test_log_lines(line, want):
     got = sensor_module.parse_syslog([line], datetime(2026, 12, 20, tzinfo=UTC))
