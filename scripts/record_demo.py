@@ -303,7 +303,7 @@ def answers(api: Api, lab: bool) -> dict[str, Any]:
     keep("/me", "/public", "/people", "/me/sessions", "/settings/status", "/drift", "/playbooks", "/policies", "/audit/integrity", "/evaluations", "/hunts",
          "/hunt/fields", "/rules", "/watchlist", "/coverage", "/wall", "/replay", "/relationships", "/systems",
          *[f"/overview?range={r}" for r in ("24h", "7d", "30d")])
-    out["/me"]["csrf_token"] = "recorded"  # belongs to a session that is over; no token of any kind goes into the public file
+    out["/me"]["csrf_token"] = "recorded"  # noqa: S105  no token of any kind goes into the public file
     out["/incidents"] = pages(api, "/incidents")
     for key, values in {"status": ["active"], "stage": ["investigated", "acted", "contained", "verified"], "owner": ["me", "none"], "benchmark": ["true"]}.items():
         for value in values:

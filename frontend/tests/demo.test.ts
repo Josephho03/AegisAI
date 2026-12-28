@@ -84,7 +84,7 @@ test("what was not recorded is refused in plain words", async () => {
 
 test("the recording holds no keys, passwords or private paths", () => {
   for (const [file, text] of Object.entries(files)) {
-    expect(new Set([...text.matchAll(/"csrf_token":\s*"([^"]*)"/g)].map((m) => m[1])), file).toEqual(new Set(["recorded"]));
+    expect([...text.matchAll(/"csrf_token":\s*"([^"]*)"/g)].filter((m) => m[1] !== "recorded"), file).toEqual([]);
     for (const bad of [/recording-only-password/, /demo-execute|demo-scenario/, /\/root\/|\/home\/|scratchpad/, /\$argon2/, /[\w.]+@(?!aegis\.local)[\w-]+\.\w+/]) expect(text.match(bad)?.[0], `${file} ${bad}`).toBeUndefined();
   }
 });
