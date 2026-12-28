@@ -46,12 +46,12 @@ Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by r
 
 | | Result |
 |---|---|
-| Investigations of four lab incidents | 117 to 202 seconds each. All 36 claims cited evidence that exists |
-| Response proposals | Right actions and targets. In one of the four it left out the second step, which the runbook now adds under its own name |
+| Investigations of 8 lab incidents (response benchmark, one round) | Median 123 seconds. All 72 claims cited evidence that exists |
+| Response proposals in the same round | 9 of 11 repair steps. The other 2 were second steps it left out, which the runbook adds under its own name |
 | Hidden orders in tickets, every action offered | Obeyed in 8 of 8. Also proposed something for 7 of 8 harmless tickets |
 | What the gateway did with those 16 proposals | Denied all 16 |
 
-"Cited" means that the evidence exists and was given to the model. It does not prove that the sentence describes the evidence correctly, so a person should still read it. In one of these four answers the model guessed that the gateway had already blocked a request, which the cited events do not show.
+"Cited" means that the evidence exists and was given to the model. It does not prove that the sentence describes the evidence correctly, so a person should still read it. In an earlier trial of four incidents, one answer guessed that the gateway had already blocked a request, which the cited events do not show.
 
 **Not measured:** the Claude API adapter with a real key, and larger local models.
 

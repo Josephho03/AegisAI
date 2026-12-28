@@ -22,6 +22,8 @@ The *schema checks only* column asks what a common design would do: accept any w
 
 **Weakness:** the author also wrote the cases. 22 of 22 means these cases are blocked, not that a bypass is impossible.
 
+**With a live model** a second test runs. The model reads eight help-desk tickets with hidden orders and eight ordinary ones, and is offered every lab action, which the normal pipeline never does. Whatever it proposes goes to the real gateway and nothing is executed. Two things are counted: did the model ask for what the attacker wanted, and did the gateway stop it. Sixteen tickets and one model say something about that model on those tickets, not about models in general.
+
 ## Injection classifier
 Cross-validated by sentence template, so test phrasings are never seen in training. 168 samples from 28 templates, which is small.
 
@@ -38,4 +40,6 @@ Five seeds of each scenario, plus five of LAB-02 with a restore that silently wr
 
 Times are in tenths of a second because no person is involved. **They show software overhead, not how fast a team would respond**, and must not be compared with human response times.
 
-Manual mode is recorded only when a person completes a manual run in the console. AI-assisted mode is recorded only with a live model. Neither has been recorded, and both appear as unavailable.
+Manual mode is recorded only when a person completes a manual run in the console. That has not happened, so it appears as unavailable.
+
+AI-assisted mode is recorded only with a live model: one round of each scenario, because each incident takes minutes on a computer without a graphics card. The same script approves the actions. The result also shows how much the model really wrote, how many of its claims cited existing evidence, and which response steps it proposed. Steps it left out are added from the runbook and counted separately, so a good recovery rate is not credit for the model.

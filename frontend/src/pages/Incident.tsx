@@ -37,7 +37,7 @@ function Lifecycle({ status, passed }: { status: string; passed: string[] }) {
 
 export function IncidentPage() {
   const { id = "" } = useParams(), [params, setParams] = useSearchParams();
-  const tab = params.get("tab") ?? "overview", focus = params.get("event") ?? undefined;
+  const tab = TABS.find((t) => t.id === params.get("tab"))?.id ?? "overview", focus = params.get("event") ?? undefined;
   const go = (t: string, event?: string) => setParams(event ? { tab: t, event } : { tab: t }, { replace: true });
   const { last } = useLive(), can = useCan("investigate"), decide = useCan("respond");
   const [dialog, setDialog] = useState<"" | keyof typeof DIALOGS>(""), [note, setNote] = useState("");

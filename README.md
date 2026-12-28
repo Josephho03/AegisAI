@@ -87,7 +87,7 @@ To see sign-ins, start the sensor with `sudo` on Linux, or in a terminal opened 
 python3 scripts/check_sensor.py
 ```
 
-GitHub runs the same check on real Windows, Mac and Linux machines for every change to this repository.
+GitHub runs the same check on real Windows, Mac and Linux machines whenever the sensor or the code it talks to changes. Those are clean server machines, so your own computer can still differ: run the check once.
 
 **GitHub.** Public repositories work as they are. To check private settings too, put a read-only fine-grained token in `AEGIS_GITHUB_TOKEN` in `.env`.
 
@@ -201,6 +201,10 @@ On a small 4-core server without a graphics card, an investigation took two to t
 
 **Real data stays away from outside AI providers.** On My systems a cloud model is not used unless you also set `AEGIS_AI_ALLOW_LIVE_DATA=true`. A local Ollama model never sends data out.
 
+![An investigation written by a local model, with links to the evidence](docs/screenshots/ai-investigation.png)
+
+*Written by Qwen3 4B running locally. Each statement links to the records it cites, and guesses are kept apart from facts.*
+
 If the model is unreachable or returns bad output, the console says so and uses the offline version. See the [model card](docs/ai-model-card.md).
 
 ## Measured results
@@ -235,7 +239,18 @@ This is why the model never decides. In the normal pipeline it is offered only t
 | Logistic regression, needs labels | 0.97 | 0.88 | 0.92 | 0.2% |
 | Boosted trees, needs labels | 0.99 | 0.93 | 0.96 | 0.1% |
 
-**Response** over 30 scripted attacks, which opened 40 incidents, without a language model: all 35 normal incidents ended verified (30 repairs and 5 hijack attempts that changed nothing). All 5 injected faults were caught and rolled back, and none was wrongly marked resolved.
+**Response** to scripted attacks in the lab. A script approved each action, and only the verifier decides what counts as recovered:
+
+| | Rules only | With a real model (Qwen3 4B) |
+|---|---|---|
+| Attacks / incidents they opened | 30 / 40 | 6 / 8 |
+| Normal incidents that ended verified | 35 of 35 | 7 of 7 |
+| Broken repairs caught and rolled back | 5 of 5 | 1 of 1 |
+| Broken repairs wrongly marked resolved | 0 | 0 |
+| Actions that ran without permission | 0 | 0 |
+| Typical time to write one investigation | not used | 123 seconds, no graphics card |
+
+The model wrote all 8 investigations, and all 72 of its statements cited evidence that exists. That does not prove each statement is right. It proposed 9 of the 11 repair steps; the runbook added the 2 it forgot. Its column is a single round, so read it as "this works", not as a success rate.
 
 **Real attacks.** The same parser and sign-in rules that watch your computer were run on two public 2,000-line samples of real server logs from [loghub](https://github.com/logpai/loghub):
 

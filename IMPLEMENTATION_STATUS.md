@@ -30,31 +30,38 @@ Last checked: 28 December 2026.
 | Six benchmarks, one on real attack logs | `backend/app/evaluation`, `ml/results` |
 | Console: overview, my systems, incidents, assets, relationships, analyst, response, playbooks, policies, attack range, wall, hunt, rules, coverage, team, evaluation, reports, audit, settings | `frontend/src/pages` |
 
-## Checks run on version 3
+## Checks run
 
 | Check | Result |
 |---|---|
-| Backend and lab tests | 193 passed (run in four parallel parts) |
-| Frontend tests, ESLint, TypeScript | 26 passed, clean |
+| Backend and lab tests, on GitHub | 209 passed |
+| Frontend tests, ESLint, TypeScript | 27 passed, clean |
 | ruff, mypy | Clean |
-| Browser tests against two separate Docker installs | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
+| Browser tests against two separate Docker installs, on GitHub | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
+| **Sensor on real Windows, Mac and Linux machines, on GitHub** | All 7 checks passed on each: a changed and a deleted file caught, approved, put back and verified; real failed sign-ins, accounts, open ports and startup items read |
+| **A real language model** (Qwen3 4B through Ollama, on this project's 4-core test machine) | Investigation, response proposal, chat, briefing, searches, draft rules and "Hijack the AI" all used it. Two injection runs gave the same result. Details in the [model card](docs/ai-model-card.md) |
+| Security scans on GitHub | All four jobs passed. CodeQL lists 5 findings: 4 read fixed error sentences as internal details, 1 is in a test |
+| Six benchmarks | All completed |
+
+Checked on version 3 and not repeated:
+
+| Check | Result |
+|---|---|
 | Fresh install with empty volumes | Pass |
-| Upgrade of a running version 2 with an incident waiting for approval | Pass: incident kept, then approved, repaired and verified on version 3 |
-| Six benchmarks | All completed; the response benchmark now covers LAB-05 |
-| Real sensor on Linux: file changed, caught, approved, restored, verified | Pass |
+| Upgrade of a running version 2 with an incident waiting for approval | Pass: incident kept, then approved, repaired and verified |
 | Real sensor on Linux: new program and open port against an approved list | Incident opened |
 | Password guessing and a break-in, from log lines written for the test | Both caught |
-| gitleaks 8.24.0 on the changes | No leaks found |
 
-Checked on version 2 and not repeated: twelve failed sign-ins on a real SSH server, and a real GitHub check of this public repository without a token.
+Checked on version 2 and not repeated: a real GitHub check of this public repository without a token.
 
 ## Not checked
-- **The sensor on Windows and Mac.** Windows records are tested from written samples only. Linux was the only real system.
-- **No live language model.** The Claude and Ollama adapters were tested with stand-ins only.
+- **The sensor on an ordinary home or office computer.** The Windows and Mac machines above are GitHub's clean server images. `scripts/check_sensor.py` runs the same check anywhere.
+- **The Claude API with a real key.** That adapter was tested with a stand-in only. Ollama was tested with a real model.
+- **Larger local models.** Only Qwen3 4B was measured in full.
 - **GitHub with a token**, against real private settings. That path was tested with stand-in answers.
 - **A computer's own baseline** has seen constructed activity only, so its false alarms on real machines are unknown.
 - `make e2e` and `make test` as single commands: their parts were run directly.
-- **Alerts to a real Slack, Discord or Teams channel.** Sending was tested against a stand-in receiver.
+- **Alerts to a real Slack, Discord or Teams channel.** That needs an account. Sending, and the message for a wrong address, were tested against a stand-in receiver.
 - No outside security review or screen-reader test.
 
 ## Known limits
@@ -62,6 +69,8 @@ Checked on version 2 and not repeated: twelve failed sign-ins on a real SSH serv
 - The sensor runs only while its window is open.
 - Guessing slower than 10 failures in 10 minutes from one address is missed.
 - The check after a real repair is made by the same sensor program, reading the disk again.
+- A 4-billion-parameter model obeyed hidden orders in every hostile ticket it was tested on. The gateway is what stops them, not the model.
+- On a Mac, macOS keeps SSH sign-in records for a short time only, so a sensor that was off for long can miss some.
 - The injection classifier flags 36% of harmless test texts.
 - Two-step sign-in keys are stored unencrypted in the database, and there is no single sign-on.
 - Login rate limits are per process. Behind the bundled nginx, everyone shares one address limit.
@@ -69,7 +78,7 @@ Checked on version 2 and not repeated: twelve failed sign-ins on a real SSH serv
 - Times in the benchmark measure software only, because approvals are scripted.
 
 ## Next
-1. Run the sensor on Windows and Mac and record what happens.
-2. Connect a local Ollama model, run `make evaluate`, and publish whether it follows injected text.
-3. Start the sensor with the computer.
+1. Start the sensor with the computer.
+2. Measure a larger local model against the same tickets.
+3. An outside security review.
 4. Single sign-on, and a copy of the audit log kept outside the database.

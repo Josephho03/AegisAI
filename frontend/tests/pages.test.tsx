@@ -26,6 +26,12 @@ test("an incident being verified is not shown as resolved", async () => {
   expect([...steps.children].at(-1)!.className).toBe("");
 });
 
+test("an unknown tab in the address opens the overview", async () => {
+  server({ "GET /incidents/inc_1": incident, "GET /incidents/inc_1/evidence": { events: [], detections: [] } });
+  show(<IncidentPage />, "/incidents/inc_1?tab=nothing", "/incidents/:id");
+  expect((await screen.findByRole("tab", { name: "Overview" })).getAttribute("aria-selected")).toBe("true");
+});
+
 test("stages that never happened are marked as skipped", async () => {
   const transitions = ["TRIAGED", "INVESTIGATING", "PLAN_READY", "VERIFYING", "RESOLVED"].map((to_status, id) => ({ id, to_status, reason: "", actor: "verifier", at: "2026-01-01T10:00:02Z" }));
   server({ "GET /incidents/inc_1": { ...incident, status: "RESOLVED", transitions }, "GET /incidents/inc_1/evidence": { events: [], detections: [] } });

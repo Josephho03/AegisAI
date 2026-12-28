@@ -29,6 +29,9 @@ Say yes, and how. Then show that you understand it: change a rule live, or expla
 **Why not just filter prompt injection?**
 My classifier flags 36% of harmless tickets and can be evaded. A warning is useful, but permission has to be decided by code that never reads the text.
 
+**Would a real AI model fall for it?**
+Yes, and I measured it. Qwen3 4B obeyed the hidden orders in 8 of 8 hostile tickets when it was offered every action. The gateway denied everything it asked for. That is one small model and few tickets, so I don't claim it for all models. The point is that safety must not depend on the model.
+
 **Why use a worse model when boosted trees score higher?**
 They need labeled attacks. A new customer has none. I measured both so the trade-off is visible.
 
@@ -39,6 +42,7 @@ Plan, incident, policy version, expiry, action, target, parameters and lab state
 - *Lab race.* Reads shared one SQLite connection without the lock that writes used. Under load one crashed. A stress test failed before the fix and passes after it.
 - *Rules cut off in silence.* Ollama reads only the newest 4,096 tokens unless told otherwise, and drops the beginning, where my safety rules were. No error appears. Tests with a stand-in model could never have found it. Now the app asks for enough room and puts the rules last.
 - *Slow model, stuck repair.* The first real model needed two minutes per incident. My limit was 60 seconds, and an approved repair would have waited behind it. Model work now has its own lane.
+- *Invisible sign-ins on a Mac.* The sensor read none, with no error. macOS hides those records unless you ask for the "info" level. I found it by making GitHub fail to sign in twelve times on a real Mac.
 - *Drift alarm.* The monitor reported that live data had shifted. The model was fine: my seeder had put every read on one document. The monitor caught a data bug.
 - *Flattering metric.* The dashboard showed 100% recovery right after a failed fix, because dismissed incidents were left out. Now anything acted on counts.
 
@@ -46,10 +50,10 @@ Plan, incident, policy version, expiry, action, target, parameters and lab state
 A policy can ask for two approvals, and the second must come from a different person. The audit log is hash-chained, so a removed line is noticed. An administrator with the database password could still rebuild it, so a real deployment should ship the log elsewhere.
 
 **What would you do next?**
-A sensor that starts with the computer, per-role baselines, single sign-on and a live-model benchmark.
+A sensor that starts with the computer, per-role baselines, single sign-on, and the same injection test on larger models.
 
 **Would you let it run on a company's servers?**
-Not yet. It works on my own computer, but it needs an outside security review and a sensor that a local administrator cannot fool.
+Not yet. GitHub tests the sensor on real Windows, Mac and Linux machines, but it needs an outside security review and a sensor that a local administrator cannot fool.
 
 ## Learn these files first
 1. `backend/app/policies/gateway.py`

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { server, session, show } from "./helpers";
@@ -7,7 +7,8 @@ import { Rules } from "../src/pages/Rules";
 import { project, Scene, type View } from "../src/range/engine";
 import { HoldButton } from "../src/range/HoldButton";
 import { bearing, Radar } from "../src/range/radar";
-import { scene, story } from "../src/range/story";
+import { usePlayback } from "../src/range/playback";
+import { type Beat, scene, story } from "../src/range/story";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -94,4 +95,15 @@ test("a rule cannot be turned on until this exact version was tested", async () 
   await userEvent.type(screen.getByLabelText(/Events to count/), " outcome:failure");
   expect(on).toHaveProperty("disabled", true);
   expect(calls.some((c) => c.method === "POST" && c.url === "/rules")).toBe(false);
+});
+
+test("someone who jumped to the end stays there while the run is still being recorded", () => {
+  const beats = (n: number) => Array.from({ length: n }, (_, i) => ({ key: String(i), ms: 500 }) as unknown as Beat);
+  const { result, rerender } = renderHook(({ b }) => usePlayback("run_1", b, true, () => undefined), { initialProps: { b: beats(4) } });
+  act(() => result.current.seek(4));
+  rerender({ b: beats(9) });
+  expect([result.current.at, result.current.playing]).toEqual([9, false]);
+  act(() => result.current.seek(2));
+  rerender({ b: beats(12) });
+  expect(result.current.at).toBe(2);
 });

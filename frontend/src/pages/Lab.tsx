@@ -14,7 +14,8 @@ import { HoldButton } from "../range/HoldButton";
 import { Hijack } from "../range/Hijack";
 import { play } from "../range/sound";
 import { Stage, type Label } from "../range/Stage";
-import { chain, PHASES, scene as sceneAt, story, TARGETS, type Beat } from "../range/story";
+import { usePlayback } from "../range/playback";
+import { chain, PHASES, scene as sceneAt, story, TARGETS } from "../range/story";
 import { dateTime, MODE, sentence, short, time } from "../utils/format";
 
 const INSET = { left: 316, right: 392, top: 60, bottom: 176 };
@@ -25,20 +26,6 @@ const payroll = "doc-payroll";
 /** The reset runs in the worker, so wait for its real outcome before saying it happened. */
 async function resetLab() {
   await finished((await post<{ job_id: string }>("/lab/reset", { confirm: "RESET" })).job_id, "The reset");
-}
-
-/** Where we are in the story of a run. Infinity is "the end", also when more steps are still arriving. A run launched here plays from the start; an older one opens at its end. */
-function usePlayback(id: string, beats: Beat[], fresh: boolean, onBeat: (b: Beat) => void) {
-  const [s, set] = useState({ id: "", at: 0, playing: true }), [speed, setSpeed] = useState("1"), fire = useRef(onBeat);
-  useEffect(() => { fire.current = onBeat; });
-  if (s.id !== id && (fresh || beats.length)) set({ id, at: fresh ? 0 : beats.length, playing: true });
-  const at = Math.min(s.at, beats.length);
-  useEffect(() => {
-    if (!s.playing || at >= beats.length) return;
-    const timer = setTimeout(() => { fire.current(beats[at]!); set((x) => ({ ...x, at: at + 1 })); }, (at ? beats[at - 1]!.ms : 500) / Number(speed));
-    return () => clearTimeout(timer);
-  }, [at, beats, speed, s.playing]);
-  return { at, playing: s.playing && at < beats.length, speed, setSpeed, seek: (n: number) => set((x) => ({ ...x, at: n >= beats.length ? Infinity : n, playing: false })), toggle: () => set((x) => ({ ...x, at: at >= beats.length ? 0 : at, playing: at >= beats.length || !x.playing })) };
 }
 
 function ActionLine({ action, waiting }: { action: Action; waiting: boolean }) {
