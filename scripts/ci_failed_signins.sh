@@ -11,7 +11,8 @@ fi
 if [ "$RUNNER_OS" = macOS ]; then
   sudo launchctl load -w /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
 else
-  sudo systemctl start ssh || { sudo apt-get install -y -qq openssh-server >/dev/null && sudo systemctl start ssh; }
+  echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-aegis-test.conf >/dev/null  # these machines accept keys only
+  sudo systemctl restart ssh || { sudo apt-get install -y -qq openssh-server >/dev/null && sudo systemctl start ssh; }
 fi
 printf '#!/bin/sh\necho wrong-password\n' > "$RUNNER_TEMP/ask"; chmod +x "$RUNNER_TEMP/ask"
 export SSH_ASKPASS="$RUNNER_TEMP/ask" SSH_ASKPASS_REQUIRE=force DISPLAY=:0

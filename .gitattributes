@@ -1,0 +1,5 @@
+# The same bytes on Windows, Mac and Linux: hashes and shell scripts depend on it.
+* text=auto eol=lf
+*.png binary
+*.joblib binary
+*.woff2 binary

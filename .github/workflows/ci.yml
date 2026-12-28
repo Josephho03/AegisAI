@@ -1,6 +1,7 @@
 name: CI
 on: { push: { branches: ["**"] }, pull_request: {} }
 permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -40,11 +41,11 @@ jobs:
       - name: Start a database
         run: |
           case "$RUNNER_OS" in
-            Windows) powershell -Command "Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service"; PSQL="$PGBIN/psql -h 127.0.0.1 -U postgres"; export PGPASSWORD=root ;;
-            macOS) brew install postgresql@16 >/dev/null; brew services start postgresql@16; sleep 5; PSQL="$(brew --prefix postgresql@16)/bin/psql -d postgres" ;;
-            Linux) sudo systemctl start postgresql; PSQL="sudo -u postgres psql" ;;
+            Windows) powershell -Command "Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service"; export PGPASSWORD=root; PSQL=("$PGBIN/psql" -h 127.0.0.1 -U postgres) ;;
+            macOS) brew install postgresql@16 >/dev/null; brew services start postgresql@16; sleep 5; PSQL=("$(brew --prefix postgresql@16)/bin/psql" -d postgres) ;;
+            Linux) sudo systemctl start postgresql; PSQL=(sudo -u postgres psql) ;;
           esac
-          $PSQL -c "CREATE ROLE aegis LOGIN PASSWORD 'aegis'" -c "CREATE DATABASE aegis OWNER aegis"
+          "${PSQL[@]}" -c "CREATE ROLE aegis LOGIN PASSWORD 'aegis'" -c "CREATE DATABASE aegis OWNER aegis"
       - name: Fail to sign in twelve times, for real
         run: bash scripts/ci_failed_signins.sh
       - name: Start AegisAI and check the sensor
@@ -63,7 +64,7 @@ jobs:
           SUDO=""; [ "$RUNNER_OS" = Windows ] || SUDO="sudo env PATH=$PATH"
           $SUDO "$(uv python find)" ../scripts/check_sensor.py --server http://127.0.0.1:8000 --password ci-only-password --expect-signins 12
       - if: failure()
-        run: tail -n 60 "$RUNNER_TEMP"/*.log
+        run: tail -n 40 "$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")"/{api,worker,lab}.log
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
