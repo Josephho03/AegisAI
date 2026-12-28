@@ -141,3 +141,17 @@ def test_partial_response_is_contained_not_resolved(as_role):
     approve_and_run(api, first)
     r = api.post(f"/actions/{second['id']}/reject", {"action_hash": second["action_hash"], "reason": "Keep the session for review"})
     assert r.json()["incident_status"] == "CONTAINED"
+
+
+def test_an_attack_that_an_earlier_repair_would_stop_says_so(as_role):
+    """LAB-01's repair suspends Devin. Launched again, the attack would be refused and open nothing."""
+    api = as_role("responder")
+    for action in start(api, "LAB-01")["plans"][0]["actions"]:
+        approve_and_run(api, action)
+    again = api.post("/lab/runs", {"scenario": "LAB-01", "mode": "rule_only"})
+    assert again.status_code == 409 and "Reset the lab first" in again.json()["error"]["message"]
+    waiting = {s["id"]: s["busy"] for s in api.get("/lab/scenarios").json()["items"]}
+    assert waiting["LAB-01"] and waiting["LAB-05"] and not waiting["LAB-02"] and not waiting["LAB-03"]
+    api.post("/lab/reset", {"confirm": "RESET"})
+    drain()
+    assert start(api, "LAB-01")["status"] == "AWAITING_APPROVAL"

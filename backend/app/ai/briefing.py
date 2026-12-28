@@ -40,6 +40,7 @@ SYSTEM = (
     "plain sentences, the most urgent first. Name the ids of the facts each sentence uses. Repeat numbers exactly as they are "
     "written and do not add, estimate or total anything yourself. Do not say that something is safe or resolved unless a fact says so.")
 _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
+_SOURCE = re.compile(r"\s*[(\[]\s*F\d+(?:\s*(?:,|and|&)?\s*F\d+)*\s*[)\]]")  # "(F2, F5)": a source, not a number in the text
 
 
 def collect(db: Session, workspace_id: str, hours: int) -> list[dict[str, str]]:
@@ -84,10 +85,11 @@ def check(sentences: list[Sentence], facts: list[dict[str, str]]) -> tuple[list[
     for s in sentences[:8]:
         used = [by_id[f] for f in dict.fromkeys(s.facts) if f in by_id]
         known = {n for f in used for n in _NUMBER.findall(f["text"])}
-        if s.text.strip() and used and len(used) == len(set(s.facts)) and set(_NUMBER.findall(s.text)) <= known:
-            kept.append({"text": s.text.strip()[:500], "facts": [f["id"] for f in used], "incident_id": next((f["incident_id"] for f in used if f["incident_id"]), "")})
+        said = _SOURCE.sub("", s.text).strip()
+        if said and used and len(used) == len(set(s.facts)) and set(_NUMBER.findall(said)) <= known:
+            kept.append({"text": said[:500], "facts": [f["id"] for f in used], "incident_id": next((f["incident_id"] for f in used if f["incident_id"]), "")})
         else:
-            dropped.append(s.text.strip()[:300])
+            dropped.append(said[:300])
     return kept, dropped
 
 

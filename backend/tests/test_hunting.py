@@ -358,3 +358,19 @@ def test_the_briefing_drops_what_the_facts_do_not_say():
     assert not got["fallback"] and [s["text"] for s in got["sentences"]] == [f"{inc['ref']} is waiting for approval."] and len(got["dropped"]) == 4
     providers.override = Model(Briefing(sentences=[Sentence(text="All is well.", facts=[])]))
     assert api.post("/briefing").json()["fallback"]
+
+
+def test_a_source_written_inside_a_sentence_is_not_a_wrong_number():
+    """A real model writes "3 events arrived. (F2)". The 2 is a source, so the sentence is true and stays."""
+    from app.ai.briefing import Sentence, check
+    facts = [{"id": "F1", "text": "3 events arrived.", "incident_id": ""}, {"id": "F25", "text": "INC-0007 is open.", "incident_id": "inc_7"}]
+    kept, dropped = check([Sentence(text="3 events arrived, and INC-0007 is open. (F1, F25)", facts=["F1", "F25"]), Sentence(text="4 events arrived. [F1]", facts=["F1"]),
+                           Sentence(text="F1 had 25 events.", facts=["F1"])], facts)
+    assert [k["text"] for k in kept] == ["3 events arrived, and INC-0007 is open."]
+    assert dropped == ["4 events arrived.", "F1 had 25 events."]
+
+
+def test_a_drafted_search_that_only_repeats_the_words_is_replaced():
+    providers.override = Model(SearchDraft(query="files changed without approval", hours=24))
+    got = Api("analyst").post("/hunt/draft", {"text": "files changed without approval"}).json()
+    assert got["query"] == "type:integrity outcome:mismatch" and got["fallback"] and got["by"] == "word matching"

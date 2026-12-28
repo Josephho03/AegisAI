@@ -18,7 +18,7 @@ from ..auth.service import limiter
 from ..db import session_factory
 from ..detection.attack import technique, techniques_for
 from ..evaluation.service import KINDS, create, latest
-from ..incidents.orchestrator import busy_reason, new_run
+from ..incidents.orchestrator import busy_reason, locked_out, new_run
 from ..jobs.queue import enqueue
 from ..lab_client import LabClient
 from ..models import ActivityEvent, Detection, Evaluation, Event, Incident, LabRun
@@ -50,7 +50,7 @@ def scenarios(who: Reader, db: Db) -> dict[str, Any]:
         state = LabClient().state()
     except DomainError as err:
         error = err.message
-    return {"items": [{**s, "busy": busy_reason(db, who.workspace_id, str(s["id"])),
+    return {"items": [{**s, "busy": busy_reason(db, who.workspace_id, str(s["id"])) or (locked_out(state, str(s["id"])) if state else None),
                        "techniques": [technique(t) for t in dict.fromkeys(t for d in STEPS[str(s["id"])] for t in techniques_for(d))]} for s in SCENARIOS], "state": state, "error": error,
             "modes": [
                 {"id": "manual", "label": "Manual", "detail": "Detection only. You investigate and choose the plan.", "available": True},
@@ -77,7 +77,7 @@ def start_run(body: RunBody, who: LabOperator, db: Db) -> dict[str, Any]:
     if body.inject_failure and body.scenario != "LAB-02":
         raise DomainError(422, "not_supported", "The verification failure drill is available for LAB-02 only.")
     db.execute(text("SELECT pg_advisory_xact_lock(727003)"))  # two clicks cannot both pass the busy check
-    reason = busy_reason(db, who.workspace_id, body.scenario)
+    reason = busy_reason(db, who.workspace_id, body.scenario) or locked_out(LabClient().state(), body.scenario)
     if reason:
         raise DomainError(409, "lab_busy", reason)
     run = new_run(db, who.actor, body.scenario, body.mode, body.seed, body.inject_failure)

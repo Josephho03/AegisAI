@@ -25,6 +25,7 @@ from .state import ACTIVE, transition
 MODES = ("manual", "rule_only", "ai_assisted")
 # What each scenario touches. Two runs may overlap in time only when these do not.
 TOUCHES = {"LAB-01": {"identity"}, "LAB-02": {"portal"}, "LAB-03": {"documents"}, "LAB-04": {"helpdesk"}, "LAB-05": {"identity", "portal", "documents"}}
+NEEDS = {"LAB-01": ("acct-devin",), "LAB-03": ("acct-imani",), "LAB-05": ("acct-devin", "acct-imani")}  # accounts the attack signs in with
 SCENARIOS = tuple(TOUCHES)
 
 
@@ -119,6 +120,12 @@ def busy_reason(db: Session, workspace_id: str, scenario: str | None) -> str | N
         if scenario is None or TOUCHES[scenario] & TOUCHES[staged]:
             return f"INC-{incident.number:04d} is still open on this lab asset. Finish it or reset the lab first."
     return None
+
+
+def locked_out(state: dict[str, Any], scenario: str) -> str | None:
+    """A repair may have suspended the account an attack starts from. Then the attack is refused at the door and nothing would happen."""
+    names = [a["name"] for a in state["accounts"] if a["id"] in NEEDS.get(scenario, ()) and a["status"] != "active"]
+    return f"{' and '.join(names)} cannot sign in since an earlier repair, so this attack would go nowhere. Reset the lab first." if names else None
 
 
 def new_run(db: Session, actor: Actor, scenario: str, mode: str, seed: int, inject_failure: bool) -> LabRun:
