@@ -195,7 +195,7 @@ python3 scripts/connect_ai.py
 docker compose up -d
 ```
 
-Without a graphics card, expect one to two minutes for an investigation. Nothing else waits: approved repairs run in a separate lane. On Linux, Ollama must also accept connections from containers: set `OLLAMA_HOST=0.0.0.0` for its service and block port 11434 in your firewall.
+On a small 4-core server without a graphics card, an investigation took two to three and a half minutes. Nothing else waits: approved repairs run in a separate lane. On Linux, Ollama must also accept connections from containers: set `OLLAMA_HOST=0.0.0.0` for its service and block port 11434 in your firewall.
 
 **Claude API, paid per use.** In `.env`, set `AEGIS_AI_PROVIDER=anthropic`, `AEGIS_AI_ALLOW_EXTERNAL=true` and `ANTHROPIC_API_KEY`. This sends synthetic lab text to an outside service, so it needs both settings.
 

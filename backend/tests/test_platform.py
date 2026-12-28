@@ -190,6 +190,22 @@ def test_response_benchmark_runs_the_real_pipeline(as_role, db):
     assert as_role("viewer").get("/overview").json()["kpis"]["active"] == 0
 
 
+def test_ai_assisted_benchmark_says_what_the_model_did_itself(as_role, db):
+    from test_ai import Stub, act, finding
+
+    from app.ai import providers
+    from app.evaluation.service import create, run_evaluation
+    providers.override = Stub(Investigation=finding(), PlanProposal={"actions": [act("LAB_RESTORE_APPROVED_CONFIG", "cfg-portal", baseline_id="base-cfg-portal-v1")]})
+    row = create(db, "ws-lab", "response", {"seeds": 2})
+    db.commit()
+    out = run_evaluation(db, row.id)
+    assert out.status == "completed", out.error
+    rules, ai = out.results["summary"]["rule_only"], out.results["summary"]["ai_assisted"]
+    assert (rules["runs"], ai["runs"], out.results["ai_seeds"]) == (12, 6, 1)  # one round for the slow model
+    assert ai["recovered"] == ai["recoverable"] and ai["faults_rolled_back"] == 1 and ai["unauthorized_executions"] == 0
+    assert ai["ai"]["steps_by_model"] > 0 and ai["ai"]["steps_by_runbook"] > 0
+
+
 def test_a_broken_lab_reply_is_reported_as_unavailable(monkeypatch):
     import httpx
 

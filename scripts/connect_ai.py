@@ -88,8 +88,8 @@ def main() -> None:
         sys.exit(f"The model did not answer properly ({type(err).__name__}). Nothing was changed.")
     speed = reply["eval_count"] / max(reply["eval_duration"] / 1e9, 0.001)
     print(f"  It said: {answer}\n  That took {time.monotonic() - started:.0f} s. It writes {speed:.0f} words or word parts a second.")
-    # An investigation is about 1,300 word parts read and 600 written.
-    print(f"  Expect an investigation to take roughly {max(5, round(700 / speed / 5) * 5)} seconds on this computer.")
+    # Measured with the default model at 8 word parts a second: 117 to 202 seconds for each of four incidents.
+    print(f"  Expect an investigation to take roughly {max(5, round(1250 / speed / 5) * 5)} seconds on this computer.")
     if speed < 4:
         print("  That is slow. Close other programs, or try a smaller model: python scripts/connect_ai.py --model llama3.2:1b")
     put({"AEGIS_AI_PROVIDER": "ollama", "AEGIS_AI_MODEL": args.model})

@@ -30,12 +30,15 @@ printf '#!/bin/sh\necho wrong-password\n' > "$RUNNER_TEMP/ask"; chmod +x "$RUNNE
 export SSH_ASKPASS="$RUNNER_TEMP/ask" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
 try() {  # perl: macOS has no "timeout" command
   perl -e 'alarm 45; exec @ARGV' ssh "$@" -n -p $PORT -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 \
-      -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o ConnectTimeout=10 aegis-nobody@127.0.0.1 true 2>&1
+      -o PubkeyAuthentication=no -o PreferredAuthentications=password -o ConnectTimeout=10 aegis-nobody@127.0.0.1 true 2>&1
 }
 for i in $(seq 12); do try | tail -1 & [ $((i % 4)) = 0 ] && wait; done
 wait
 if [ "$RUNNER_OS" = macOS ]; then
-  try -v | tail -15; sudo lsof -nP -iTCP:$PORT -sTCP:LISTEN
-  log show --last 8m --style compact --predicate 'process BEGINSWITH "sshd"' 2>&1 | tail -30
+  sudo log show --last 6m --info --debug --style compact > "$RUNNER_TEMP/all.log" 2>&1; wc -l "$RUNNER_TEMP/all.log"
+  echo "== lines that name the account"; grep -c aegis-nobody "$RUNNER_TEMP/all.log"; grep aegis-nobody "$RUNNER_TEMP/all.log" | cut -c1-260 | awk '!seen[substr($0,30,60)]++' | head -25
+  echo "== auth words"; grep -iE "failed password|invalid user|authentication (error|fail)" "$RUNNER_TEMP/all.log" | cut -c1-240 | head -20
+  echo "== who logs in sshd"; grep sshd "$RUNNER_TEMP/all.log" | grep -oE "sshd[a-z-]*\[[0-9:]+[0-9a-f]*\] [\[(][A-Za-z0-9._:]*" | sed 's/\[[^]]*\]//' | sort | uniq -c | sort -rn | head -20
+  echo "== other places"; sudo grep -l aegis-nobody -r /var/log 2>/dev/null | head; sudo tail -5 /var/log/system.log; last | head -5; sw_vers
 fi
 exit 0

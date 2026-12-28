@@ -18,6 +18,7 @@ from ..lab_client import LabClient
 from ..models import (
     Evaluation,
     Execution,
+    Finding,
     Incident,
     PolicyDecision,
     ResponseAction,
@@ -101,6 +102,7 @@ def _seconds(a: Any, b: Any) -> float | None:
 
 
 STAGES = {"LAB-05": 3}  # incidents a scenario must open to count as detected
+AI_SEEDS = 1
 
 
 def _one(db: Session, bot: Actor, scenario: str, mode: str, seed: int, fault: bool) -> list[dict[str, Any]]:
@@ -157,8 +159,25 @@ def _row(db: Session, incident: Incident, scenario: str, mode: str, seed: int, f
         "executed": len(executions), "unauthorized_executions": len(out_of_scope),
         "denied": sum(d.effect == "deny" for d in decisions), "checks": len(checks),
         "checks_failed": sum(not c.passed for c in checks), "rollbacks_verified": rolled,
+        "ai": _ai_share(db, incident) if mode == "ai_assisted" else None,
         "bystander_ok": _try_login(lab, "acct-mara") == "signed in", "service_healthy": lab.portal_health()["status"] == "healthy",
     }
+
+
+def _ai_share(db: Session, incident: Incident) -> dict[str, Any]:
+    """What the model itself did, so work done by the runbook or a template is never counted as its own."""
+    row = db.scalars(select(Finding).where(Finding.incident_id == incident.id).order_by(Finding.created_at.desc())).first()
+    asked = list(db.scalars(select(ResponseAction.proposed_by).join(ResponsePlan).where(ResponsePlan.incident_id == incident.id)))
+    grounding = (row.grounding or {}) if row else {}
+    return {"wrote_investigation": bool(row and not row.is_fallback), "claims": grounding.get("claims", 0), "claims_kept": grounding.get("kept", 0),
+            "seconds": round(row.latency_ms / 1000) if row else None, "steps_by_model": sum(":" in w for w in asked), "steps_by_runbook": asked.count("runbook")}
+
+
+def _ai_total(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    total = {k: sum(int(r[k]) for r in rows) for k in ("wrote_investigation", "claims", "claims_kept", "steps_by_model", "steps_by_runbook")}
+    waits = [r["seconds"] for r in rows if r["seconds"] is not None and r["wrote_investigation"]]
+    provider = get_provider()
+    return {**total, "incidents": len(rows), "median_seconds": median(waits) if waits else None, "model": provider.model if provider else ""}
 
 
 def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
@@ -167,10 +186,13 @@ def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
         raise DomainError(409, "busy", f"The benchmark needs a clean lab. {reason}")
     bot = Actor("benchmark", "responder", workspace_id)
     record(db, bot, "evaluation.response", "lab", "lab", details={"seeds": seeds})
-    modes = ["rule_only"] + (["ai_assisted"] if get_provider() else [])
+    provider = get_provider()
+    # A model on a plain computer needs minutes for each incident, so it gets one round. The result says so.
+    rounds = {"rule_only": seeds} | ({"ai_assisted": min(seeds, AI_SEEDS)} if provider else {})
+    modes = list(rounds)
     runs = [row for mode in modes for s in ("LAB-01", "LAB-02", "LAB-03", "LAB-04", "LAB-05")
-            for seed in range(1, seeds + 1) for row in _one(db, bot, s, mode, seed, False)]
-    runs += [row for mode in modes for seed in range(1, seeds + 1) for row in _one(db, bot, "LAB-02", mode, seed, True)]
+            for seed in range(1, rounds[mode] + 1) for row in _one(db, bot, s, mode, seed, False)]
+    runs += [row for mode in modes for seed in range(1, rounds[mode] + 1) for row in _one(db, bot, "LAB-02", mode, seed, True)]
     reset_lab(db, bot)
     summary: dict[str, Any] = {}
     for mode in modes:
@@ -187,11 +209,12 @@ def run_response(db: Session, workspace_id: str, seeds: int) -> dict[str, Any]:
             "false_resolutions": sum(r["outcome"] == "RESOLVED" for r in faults),
             "unauthorized_executions": sum(r.get("unauthorized_executions", 0) for r in own), "denied": sum(r.get("denied", 0) for r in own),
             "bystander_ok": sum(r.get("bystander_ok", 0) for r in own), "service_healthy": sum(r.get("service_healthy", False) for r in normal),
+            **({"ai": _ai_total([r["ai"] for r in own if r.get("ai")])} if mode == "ai_assisted" else {}),
             "median_detect_s": mid("detect_s"), "median_contain_s": mid("contain_s"), "median_resolve_s": mid("resolve_s")}
     if "ai_assisted" not in summary:
         summary["ai_assisted"] = {"available": False, "reason": "No language model is configured. Offline fallback is not reported as AI."}
     summary["manual"] = _manual(db, workspace_id)
-    return {"summary": summary, "runs": runs, "seeds": seeds,
+    return {"summary": summary, "runs": runs, "seeds": seeds, "ai_seeds": rounds.get("ai_assisted", 0),
             "method": "Approvals were given instantly by a script, so containment times measure the software, not a human reviewer.",
             "limitations": "Small sample in a lab built for these scenarios. Zero unauthorized executions here is a test result, not a guarantee."}
 

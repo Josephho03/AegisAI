@@ -87,7 +87,7 @@ class OllamaProvider:
     name = "ollama"
 
     def __init__(self, model: str, timeout: float, url: str, client: httpx.Client | None = None):
-        self.model = model or "llama3.1:8b"
+        self.model = model or "qwen3:4b-instruct"
         self._http = client or httpx.Client(base_url=url, timeout=timeout)
 
     def structured(self, system: str, prompt: str, schema: type[T]) -> Result[T]:
