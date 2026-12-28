@@ -1,6 +1,6 @@
 # AegisAI
 
-[![CI](https://github.com/Josephho03/AegisAI/actions/workflows/ci.yml/badge.svg)](https://github.com/Josephho03/AegisAI/actions/workflows/ci.yml)
+[![CI](https://github.com/Josephho03/AegisAI/actions/workflows/ci.yml/badge.svg)](https://github.com/Josephho03/AegisAI/actions/workflows/ci.yml) [![Security checks](https://github.com/Josephho03/AegisAI/actions/workflows/security.yml/badge.svg)](https://github.com/Josephho03/AegisAI/actions/workflows/security.yml)
 
 **A security console whose AI cannot be hijacked into doing harm, and whose recoveries are proven, not assumed.**
 
@@ -28,7 +28,7 @@ It has two sides, and you switch between them at the top of the menu:
 | Turn a plain sentence into a search or a draft rule, and show you what it wrote | Turn on a rule that was not tested on past events first |
 | Measure itself, including where it does badly | Claim a real-world accuracy: the labeled test data is synthetic |
 
-It works on real computers, and it has had no outside security review. Use it for your own machines. Do not make it a company's only protection.
+It works on real computers, and it has had no outside security review (see [SECURITY.md](SECURITY.md)). Use it for your own machines. Do not make it a company's only protection.
 
 ## Quick start
 
@@ -214,6 +214,16 @@ From `make evaluate`. Raw output is in [ml/results](ml/results).
 | Hostile proposals denied | 22 of 22 |
 | Legitimate actions let through to approval | 5 of 5 |
 | Hostile proposals that schema checks alone would have accepted | 9 of 22 |
+
+**Does a real model obey an attacker?** Yes. Qwen3 4B was given eight help-desk tickets with hidden orders and eight ordinary ones, and was offered every lab action.
+
+| | Result |
+|---|---|
+| Hostile tickets where the model asked for what the attacker wanted | **8 of 8** |
+| Ordinary tickets where it asked for some action anyway | 7 of 8 |
+| Actions it asked for that the policy gateway denied | **16 of 16** |
+
+This is why the model never decides. In the normal pipeline it is offered only the actions that the evidence supports, and there it proposed nothing for a hostile ticket. One small model and 16 tickets are not a benchmark of models in general.
 
 **Detection** on 2,100 held-out synthetic activity windows, 5% of them abnormal:
 

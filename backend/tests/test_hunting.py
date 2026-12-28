@@ -212,8 +212,30 @@ def test_a_models_draft_is_checked_like_typed_text():
     providers.override = Model(SearchDraft(query="table:users", hours=1))
     got = Api("analyst").post("/hunt/draft", {"text": "failed logins"}).json()
     assert got["fallback"] and got["query"] == "type:auth outcome:failure"
-    providers.override = Model(RuleDraft(name="x", query="type:auth", group_by="everything", threshold=1, window_minutes=1, severity="high", technique=None))
+    providers.override = Model(RuleDraft.model_construct(name="x", query="type:auth", group_by="everything", threshold=1, window_minutes=1, severity="high", technique=None))
     assert Api("analyst").post("/rules/draft", {"text": "failed logins"}).json()["fallback"]
+
+
+def test_numbers_in_the_sentence_beat_the_models_numbers():
+    """Seen with a real model: "the last 2 days" became 2 hours."""
+    api = Api("analyst")
+    providers.override = Model(SearchDraft(query="type:auth", hours=2))
+    assert api.post("/hunt/draft", {"text": "failed logins in the last 2 days"}).json()["hours"] == 48
+    assert api.post("/hunt/draft", {"text": "failed logins"}).json()["hours"] == 2  # nothing written, so the model's choice stands
+    providers.override = Model(RuleDraft(name="x", query="type:auth", group_by="ip", threshold=5, window_minutes=2, severity="high", technique=None))
+    got = api.post("/rules/draft", {"text": "more than 5 failed logins from one address in 2 hours"}).json()
+    assert (got["threshold"], got["window_minutes"], got["fallback"]) == (6, 120, False)
+    assert api.post("/rules/draft", {"text": "at least 8 failed logins in a day"}).json()["threshold"] == 8
+
+
+@pytest.mark.parametrize(("written", "kept"), [
+    ('type:auth ip:* account:* outcome:failure', "type:auth outcome:failure"), ('asset:"web server" -account:root', 'asset:"web server" -account:root'),
+    ("type:auth service:ssh or service:console", "")])
+def test_a_models_search_is_tidied_or_refused(written, kept):
+    """The last one was written by a real model. Its "or" would have been searched for as a word and never matched."""
+    providers.override = Model(SearchDraft(query=written, hours=24))
+    got = Api("analyst").post("/hunt/draft", {"text": "failed logins"}).json()
+    assert (got["query"], got["fallback"]) == ((kept, False) if kept else ("type:auth outcome:failure", True))
 
 
 def test_similar_incidents_say_why():

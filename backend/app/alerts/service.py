@@ -33,7 +33,7 @@ def status() -> dict[str, Any]:
     """Safe to show: the host only. The rest of a webhook address works like a password."""
     cfg = get_settings()
     if not cfg.alert_webhook_url:
-        return {"on": False, "detail": "Off. Set AEGIS_ALERT_WEBHOOK_URL in .env to a Slack, Discord or other webhook."}
+        return {"on": False, "detail": "Off. To connect a Discord or Slack channel, run: python scripts/connect_alerts.py"}
     url = urlsplit(cfg.alert_webhook_url)
     if url.scheme != "https" and not (url.scheme == "http" and url.hostname in LOCAL):
         return {"on": False, "detail": "Off. The webhook address must start with https://."}
@@ -70,7 +70,7 @@ def send(db: Session, workspace_id: str, incident: Incident | None) -> None:
     try:
         with client_factory() as http:
             answer = http.post(cfg.alert_webhook_url, json=_body(urlsplit(cfg.alert_webhook_url).hostname or "", text, detail))
-        problem = "" if answer.is_success else f"The webhook answered {answer.status_code}."
+        problem = "" if answer.is_success else "The webhook address is wrong or was deleted." if answer.status_code in (401, 403, 404) else f"The webhook answered {answer.status_code}."
     except httpx.HTTPError:
         problem = "The webhook could not be reached."
     record(db, system_actor("alerts", workspace_id), "alert.sent", "incident" if incident else "workspace", incident.id if incident else workspace_id,

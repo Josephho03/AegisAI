@@ -89,6 +89,14 @@ def test_provider_failure_falls_back_and_says_so(as_role):
     assert inc["plans"][0]["origin"] == "runbook" and inc["status"] == "AWAITING_APPROVAL"
 
 
+def test_chat_shows_numbered_sources_instead_of_internal_labels(as_role):
+    api = as_role("responder")
+    inc = start(api, "LAB-01")
+    providers.override = Stub(Answer={"answer": "No, both reads were refused (E3), see E2 and E99.", "citations": ["E3"], "limitations": "l"})
+    out = api.post("/analyst/query", {"question": "Was the file opened?", "incident_id": inc["id"]}).json()
+    assert out["answer"] == "No, both reads were refused [1], see [2] and E99." and len(out["citations"]) == 2 and out["dropped_citations"] == 0
+
+
 def test_offline_findings_cite_only_real_evidence(as_role):
     api = as_role("responder")
     for scenario in ("LAB-01", "LAB-02", "LAB-03", "LAB-04"):

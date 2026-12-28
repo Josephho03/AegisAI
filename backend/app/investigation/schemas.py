@@ -1,17 +1,10 @@
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
-
-def _most(n: int) -> Any:
-    """Tells the model when to stop. An answer with more is still accepted, so this is no reason to fail."""
-    return Field(json_schema_extra={"maxItems": n})
-
-
-def _short(n: int) -> Any:
-    return Field(json_schema_extra={"maxLength": n})
+from ..ai.limits import most, short
 
 
 class _Strict(BaseModel):
@@ -19,29 +12,29 @@ class _Strict(BaseModel):
 
 
 class CitedFact(_Strict):
-    text: str = _short(300)
-    evidence_ids: list[str] = _most(3)
+    text: str = short(300)
+    evidence_ids: list[str] = most(3)
 
 
 class Hypothesis(_Strict):
-    text: str = _short(300)
-    evidence_ids: list[str] = _most(3)
+    text: str = short(300)
+    evidence_ids: list[str] = most(3)
     confidence: Literal["low", "medium", "high"]
-    ambiguity: str = _short(300)
+    ambiguity: str = short(300)
 
 
 class Recommendation(_Strict):
-    text: str = _short(300)
+    text: str = short(300)
     runbook_passage_id: str
-    expected_verification: str = _short(300)
+    expected_verification: str = short(300)
 
 
 class Investigation(_Strict):
-    summary: str = _short(600)
-    observed_facts: list[CitedFact] = _most(4)
-    hypotheses: list[Hypothesis] = _most(2)
-    missing_evidence: list[str] = _most(3)
-    recommendations: list[Recommendation] = _most(3)
+    summary: str = short(600)
+    observed_facts: list[CitedFact] = most(4)
+    hypotheses: list[Hypothesis] = most(2)
+    missing_evidence: list[str] = most(3)
+    recommendations: list[Recommendation] = most(3)
 
 
 class ProposedAction(_Strict):
@@ -49,14 +42,14 @@ class ProposedAction(_Strict):
     target: str
     baseline_id: str | None
     account_id: str | None
-    rationale: str = _short(200)
+    rationale: str = short(200)
 
 
 class PlanProposal(_Strict):
-    actions: list[ProposedAction] = _most(6)
+    actions: list[ProposedAction] = most(6)
 
 
 class Answer(_Strict):
-    answer: str
-    citations: list[str] = _most(4)
-    limitations: str
+    answer: str = short(900)
+    citations: list[str] = most(4)
+    limitations: str = short(200)

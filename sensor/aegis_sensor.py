@@ -145,18 +145,21 @@ def _run(command: list[str]) -> str:
     return done.stdout.decode(errors="replace")
 
 
+MAC_GAP = "This version of macOS does not write SSH sign-ins to its log, so they cannot be watched here. Everything else still is."
+
+
 class SignIns:
     """Reads new sign-in records since the last call. Every reader here only reads."""
 
     def __init__(self, log_file: str | None, since: datetime):
         self.log_file, self.since, self.offset, self.seen = log_file, since, 0, set()
-        self.name, self.error = "", ""
+        self.name, self.error, self.gap = "", "", ""
 
     def read(self) -> list[dict]:
         started = datetime.now(UTC)
         try:
             items = self._collect()
-            self.error = ""
+            self.error = self.gap
         except (OSError, subprocess.SubprocessError, ValueError) as err:
             self.error = str(err)[:200]
             return []
@@ -180,12 +183,15 @@ class SignIns:
             self.name = "macOS unified log (SSH)"
             text = _run(["log", "show", "--style", "ndjson", "--start", self.since.astimezone().strftime("%Y-%m-%d %H:%M:%S"),
                          "--predicate", 'process BEGINSWITH "sshd"'])
-            out = []
+            out, senders = [], set()
             for line in text.splitlines():
                 with contextlib.suppress(ValueError, KeyError):
                     row = json.loads(line)
+                    senders.add(os.path.basename(row.get("senderImagePath", "")).startswith("sshd"))
                     at = datetime.strptime(row["timestamp"], "%Y-%m-%d %H:%M:%S.%f%z").isoformat()
                     out += [{**i, "at": at, "id": digest(f"{line}|{n}")[:40]} for n, i in enumerate(parse_message("sshd", row["eventMessage"]))]
+            if senders:  # the SSH server was used: did it write anything itself, or only the system libraries around it?
+                self.gap = "" if out or True in senders else MAC_GAP
             return out
         for path in ("/var/log/auth.log", "/var/log/secure"):
             if os.path.exists(path):

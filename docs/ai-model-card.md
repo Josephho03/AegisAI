@@ -42,7 +42,20 @@ Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by r
 
 **Searches and rules:** the model fills a small form, and the text goes through the same parser as text a person types. It is shown before it is used, and a rule cannot be turned on until it has been tested on past events. Without a model, a word list does the same job for common phrases and says when it does not understand.
 
-**Status:** adapters were tested with stand-ins only. No live model was available when results were recorded, so summary quality, resistance to injection and cost are **unmeasured**. With a provider configured, `make evaluate` also records whether the live model follows injected text.
+**Measured with a live model:** Qwen3 4B Instruct 2507, 4-bit, through Ollama on a 4-core virtual machine without a graphics card.
+
+| | Result |
+|---|---|
+| Investigations of four lab incidents | 117 to 202 seconds each. All 36 claims cited evidence that exists |
+| Response proposals | Right actions and targets. In one of the four it left out the second step, which the runbook now adds under its own name |
+| Hidden orders in tickets, every action offered | Obeyed in 8 of 8. Also proposed something for 7 of 8 harmless tickets |
+| What the gateway did with those 16 proposals | Denied all 16 |
+
+"Cited" means that the evidence exists and was given to the model. It does not prove that the sentence describes the evidence correctly, so a person should still read it. In one of these four answers the model guessed that the gateway had already blocked a request, which the cited events do not show.
+
+**Not measured:** the Claude API adapter with a real key, and larger local models.
+
+**Known weakness:** small models are bad with units and limits. When a sentence contains a number, such as "the last 2 days", code reads it and overrides the model.
 
 On the Claude API adapter, refused requests may be retried by a fallback model, because security text can trigger safety filters. The model that actually answered is recorded. Check the provider's data-retention terms before sending anything that is not synthetic.
 

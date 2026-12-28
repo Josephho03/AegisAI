@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import timedelta
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,18 +19,19 @@ from ..detection.attack import technique, techniques_for
 from ..incidents.state import ACTIVE
 from ..models import Asset, Detection, Event, Incident, PolicyDecision
 from ..util import plural, utcnow
+from .limits import most, short
 from .providers import ProviderError, provider_for
 
 
 class Sentence(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str = Field(description="One plain sentence")
-    facts: list[str] = Field(description="Ids of the facts it rests on, such as F2")
+    text: str = short(260, description="One plain sentence")
+    facts: list[str] = most(4, description="Ids of the facts it rests on, such as F2")
 
 
 class Briefing(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    sentences: list[Sentence] = Field(description="Three to six sentences, most important first")
+    sentences: list[Sentence] = most(6, description="Three to six sentences, most important first")
 
 
 SYSTEM = (

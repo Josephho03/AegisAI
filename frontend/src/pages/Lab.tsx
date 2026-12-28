@@ -2,7 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Crosshair, Pause, Play, RotateCcw, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, post } from "../api/client";
+import { api, finished, post } from "../api/client";
 import type { Action, Incident, LabRun, LabRunDetail, LabState, Mode, Paged, RunIncident, Scenario, Scenarios } from "../api/types";
 import { useCan, useLab, useMe } from "../app/session";
 import { Approve, useAct } from "../components/ActionCard";
@@ -24,17 +24,10 @@ const payroll = "doc-payroll";
 
 /** The reset runs in the worker, so wait for its real outcome before saying it happened. */
 async function resetLab() {
-  const { job_id } = await post<{ job_id: string }>("/lab/reset", { confirm: "RESET" });
-  for (let i = 0; i < 60; i++) {
-    const job = await api<{ status: string; error: string }>(`/jobs/${job_id}`);
-    if (job.status === "done") return;
-    if (job.status === "failed") throw new Error(job.error || "The reset failed.");
-    await new Promise((done) => setTimeout(done, 250));
-  }
-  throw new Error("The reset is still waiting. Check that the worker is running.");
+  await finished((await post<{ job_id: string }>("/lab/reset", { confirm: "RESET" })).job_id, "The reset");
 }
 
-/** Where we are in the story of a run. A run launched here plays from the start; an older one opens at its end. */
+/** Where we are in the story of a run. Infinity is "the end", also when more steps are still arriving. A run launched here plays from the start; an older one opens at its end. */
 function usePlayback(id: string, beats: Beat[], fresh: boolean, onBeat: (b: Beat) => void) {
   const [s, set] = useState({ id: "", at: 0, playing: true }), [speed, setSpeed] = useState("1"), fire = useRef(onBeat);
   useEffect(() => { fire.current = onBeat; });
@@ -45,7 +38,7 @@ function usePlayback(id: string, beats: Beat[], fresh: boolean, onBeat: (b: Beat
     const timer = setTimeout(() => { fire.current(beats[at]!); set((x) => ({ ...x, at: at + 1 })); }, (at ? beats[at - 1]!.ms : 500) / Number(speed));
     return () => clearTimeout(timer);
   }, [at, beats, speed, s.playing]);
-  return { at, playing: s.playing && at < beats.length, speed, setSpeed, seek: (n: number) => set((x) => ({ ...x, at: n, playing: false })), toggle: () => set((x) => ({ ...x, at: at >= beats.length ? 0 : at, playing: at >= beats.length || !x.playing })) };
+  return { at, playing: s.playing && at < beats.length, speed, setSpeed, seek: (n: number) => set((x) => ({ ...x, at: n >= beats.length ? Infinity : n, playing: false })), toggle: () => set((x) => ({ ...x, at: at >= beats.length ? 0 : at, playing: at >= beats.length || !x.playing })) };
 }
 
 function ActionLine({ action, waiting }: { action: Action; waiting: boolean }) {

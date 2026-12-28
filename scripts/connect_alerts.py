@@ -41,7 +41,7 @@ def main() -> None:
     if host not in HOSTS and not host.endswith((".discord.com", ".slack.com")):
         print("Note: this is not a Discord or Slack address, so AegisAI will send it plain JSON.")
     put({"AEGIS_ALERT_WEBHOOK_URL": address, "AEGIS_ALERT_LAB": "true" if args.lab else "false"})
-    print("Saved in .env. Now run: docker compose up -d\nThen sign in as admin@aegis.local, open Settings and press Send test.")
+    print("Saved in .env. Now run: docker compose up -d\nThen sign in as admin@aegis.local, open Settings and press Send a test alert.")
 
 
 if __name__ == "__main__":

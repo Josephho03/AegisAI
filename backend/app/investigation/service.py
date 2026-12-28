@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 from typing import Any
 
@@ -191,9 +192,11 @@ def answer(db: Session, workspace_id: str, question: str, incident: Incident | N
                 _block("evidence", shown), _block("runbooks", books), _block("question", question)]), Answer)
             back |= book_ids
             cited = [c for c in dict.fromkeys(back.get(c, c) for c in out.value.citations) if c in known]
-            return {"answer": out.value.answer, "citations": _cards(cited, records, passages),
+            dropped = len(out.value.citations) - len(cited)
+            text = _numbered(out.value.answer, back, cited)
+            return {"answer": text, "citations": _cards(cited, records, passages),
                     "limitations": out.value.limitations, "provider": provider.name, "model": out.model,
-                    "fallback": False, "error": "", "dropped_citations": len(out.value.citations) - len(cited)}
+                    "fallback": False, "error": "", "dropped_citations": dropped}
         except ProviderError as err:
             error = str(err)
     text, cited = _offline_answer(db, question.lower(), incident, records, passages)
@@ -222,6 +225,18 @@ def _offline_answer(db: Session, q: str, incident: Incident | None, records: lis
     if not passages:
         return "Nothing in the approved runbooks matches that question. Try naming an incident, action or check.", []
     return "\n\n".join(f"**{p['title']}: {p['section']}**\n{p['text']}" for p in passages[:2]), [p["id"] for p in passages[:2]]
+
+
+def _numbered(text: str, back: dict[str, str], cited: list[str]) -> str:
+    """The short ids are ours, so a reader sees [1], the first source under the answer. A source named only in the text is added."""
+    def number(hit: re.Match[str]) -> str:
+        real = back.get(hit[0])
+        if real is None:
+            return hit[0]
+        if real not in cited:
+            cited.append(real)
+        return f"[{cited.index(real) + 1}]"
+    return re.sub(r"\((\[\d+\])\)", r"\1", re.sub(r"\b[ER]\d{1,3}\b", number, text))
 
 
 def _cards(ids: list[str], records: list[dict[str, Any]], passages: list[dict[str, Any]]) -> list[dict[str, str]]:

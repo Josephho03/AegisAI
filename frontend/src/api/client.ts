@@ -29,6 +29,17 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 
 export const post = <T,>(path: string, body: unknown = {}) => api<T>(path, { body });
 
+/** The worker does some things later. Wait for its real outcome before telling anyone that it happened. */
+export async function finished(jobId: string, what: string, tries = 60) {
+  for (let i = 0; i < tries; i++) {
+    const job = await api<{ status: string; error: string }>(`/jobs/${jobId}`);
+    if (job.status === "done") return;
+    if (job.error) throw new ApiError(503, "job_failed", job.error);
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new ApiError(503, "job_waiting", `${what} is still waiting. Check that the worker is running.`);
+}
+
 export const patch = <T,>(path: string, body: unknown = {}) => api<T>(path, { method: "PATCH", body });
 
 export const query = (params: Record<string, string | number | boolean | undefined>) => {
