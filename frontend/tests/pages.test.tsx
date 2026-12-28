@@ -71,5 +71,5 @@ test("an offline answer is labelled and links its sources", async () => {
   show(<Analyst />);
   await userEvent.type(screen.getByLabelText("Your question"), "How is recovery verified?{enter}");
   expect(await screen.findByText(/Offline retrieval/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "RB-02 Verify" }).getAttribute("href")).toBe("/playbooks#RB-02");
+  expect(screen.getByRole("link", { name: "[1] RB-02 Verify" }).getAttribute("href")).toBe("/playbooks#RB-02");
 });

@@ -34,11 +34,4 @@ try() {  # perl: macOS has no "timeout" command
 }
 for i in $(seq 12); do try | tail -1 & [ $((i % 4)) = 0 ] && wait; done
 wait
-if [ "$RUNNER_OS" = macOS ]; then
-  sudo log show --last 6m --info --debug --style compact > "$RUNNER_TEMP/all.log" 2>&1; wc -l "$RUNNER_TEMP/all.log"
-  echo "== lines that name the account"; grep -c aegis-nobody "$RUNNER_TEMP/all.log"; grep aegis-nobody "$RUNNER_TEMP/all.log" | cut -c1-260 | awk '!seen[substr($0,30,60)]++' | head -25
-  echo "== auth words"; grep -iE "failed password|invalid user|authentication (error|fail)" "$RUNNER_TEMP/all.log" | cut -c1-240 | head -20
-  echo "== who logs in sshd"; grep sshd "$RUNNER_TEMP/all.log" | grep -oE "sshd[a-z-]*\[[0-9:]+[0-9a-f]*\] [\[(][A-Za-z0-9._:]*" | sed 's/\[[^]]*\]//' | sort | uniq -c | sort -rn | head -20
-  echo "== other places"; sudo grep -l aegis-nobody -r /var/log 2>/dev/null | head; sudo tail -5 /var/log/system.log; last | head -5; sw_vers
-fi
 exit 0

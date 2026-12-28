@@ -108,8 +108,12 @@ def _plain_query(db: Session, workspace_id: str, text: str) -> tuple[str, int, l
     return " ".join(terms), min(_written_hours(low) or 24, 2160), understood
 
 
+_REPEATED = re.compile(r"(?<!\S)(?:threshold|limit|count|window|window_minutes|group|group_by)[:=]\S*")
+
+
 def _tidy(query: str) -> str:
     """A model's search goes through the parser that typed text goes through, and may not use words this language does not have."""
+    query = _REPEATED.sub(" ", query)  # the limit and the group have their own fields; small models write them twice
     terms = [t for t in parse(query) if not (t.field and t.value.strip("*") == "" and not t.negate)]  # ip:* says nothing
     if any(not t.field and t.value.lower() in ("or", "and", "not", "|", "||", "&&") for t in terms):
         raise DomainError(422, "bad_query", "The model wrote a search this console cannot run")
@@ -143,6 +147,10 @@ def draft_search(db: Session, workspace_id: str, lab: bool, sentence: str) -> di
     return {"query": query, "hours": hours, "by": "word matching", "fallback": True, "note": error}
 
 
+def _technique(query: str) -> str | None:
+    return "T1110" if "type:auth" in query and "failure" in query else "T1565.001" if "integrity" in query else "T1213" if "file_access" in query else None
+
+
 def draft_rule(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict[str, Any]:
     known, low = catalogue()["techniques"], sentence.lower()
     fields = "; ".join(f"{k} ({v})" for k, v in FIELDS.items())
@@ -152,7 +160,7 @@ def draft_rule(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict
     if value and value.query.strip() and value.group_by in GROUPS and value.severity in ("low", "medium", "high", "critical"):
         return {"name": value.name[:80], "query": value.query, "group_by": value.group_by, "threshold": min(max(_written_limit(low) or value.threshold, 1), 1000),
                 "window_minutes": min(max(_written_minutes(low) or value.window_minutes, 1), 1440), "severity": value.severity,
-                "technique": value.technique if value.technique in known else None, "by": by, "fallback": False, "note": ""}
+                "technique": value.technique if value.technique in known else _technique(value.query), "by": by, "fallback": False, "note": ""}
     query, _, _ = _plain_query(db, workspace_id, sentence)
     if not query:
         raise DomainError(422, "not_understood", "I could not find anything to count in that. Try: more than 5 failed sign-ins from one address in 10 minutes.")
@@ -160,10 +168,9 @@ def draft_rule(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict
     threshold = _written_limit(low) or (int(least[1]) if least else 5 if "many" in low or "repeated" in low else 1)
     minutes = _written_minutes(low) or 10
     group = "ip" if re.search(r"address|\bip\b|source", low) else "account" if re.search(r"account|user|person|someone", low) else "asset" if re.search(r"computer|system|server", low) else "none"
-    technique = "T1110" if "type:auth" in query and "failure" in query else "T1565.001" if "integrity" in query else "T1213" if "file_access" in query else None
     return {"name": sentence.strip().rstrip(".")[:80].capitalize(), "query": query, "group_by": group, "threshold": min(max(threshold, 1), 1000),
             "window_minutes": min(max(minutes, 1), 1440), "severity": "high" if re.search(r"urgent|critical|serious|important", low) else "medium",
-            "technique": technique, "by": "word matching", "fallback": True, "note": error}
+            "technique": _technique(query), "by": "word matching", "fallback": True, "note": error}
 
 
 # ---- incidents that look alike ----------------------------------------------------------------------

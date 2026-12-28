@@ -280,17 +280,18 @@ def test_a_private_file_does_not_come_back_readable_by_everyone(pc, remembered):
     assert key.read_text() == "private" and key.stat().st_mode & 0o777 == (0o640 if remembered else 0o600)
 
 
-def test_a_mac_that_logs_no_sign_ins_says_so(monkeypatch):
-    """Seen on a real Mac (Darwin 25): sshd ran and refused twelve passwords, and only system libraries wrote to the log."""
-    def line(sender, text):
-        return json.dumps({"timestamp": utcnow().strftime("%Y-%m-%d %H:%M:%S.%f+0000"), "eventMessage": text, "senderImagePath": sender})
-    log = [line("/usr/lib/pam/pam_opendirectory.so.2", "in pam_sm_authenticate(): OpenDirectory - Unable to get user record.")]
+def test_a_mac_is_asked_for_info_level_records(monkeypatch):
+    """The text is from a real Mac (Darwin 25). Without --info its log shows none of these lines."""
+    asked = []
+
+    def run(command):
+        asked.extend(command)
+        texts = ["Invalid user bob from 203.0.113.9 port 49172", "Failed password for invalid user bob from 203.0.113.9 port 49172 ssh2"]
+        return "\n".join(json.dumps({"timestamp": utcnow().strftime("%Y-%m-%d %H:%M:%S.%f+0000"), "eventMessage": t}) for t in texts)
     monkeypatch.setattr(sensor_module.platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(sensor_module, "_run", lambda _: "\n".join(log))
-    reader = sensor_module.SignIns(None, utcnow() - timedelta(hours=1))
-    assert reader.read() == [] and "does not write SSH sign-ins" in reader.error
-    log.append(line("/usr/libexec/sshd-session", "Failed password for invalid user bob from 203.0.113.9 port 4022 ssh2"))
-    assert [i["user"] for i in reader.read()] == ["bob"] and reader.error == ""
+    monkeypatch.setattr(sensor_module, "_run", run)
+    found = sensor_module.SignIns(None, utcnow() - timedelta(hours=1)).read()
+    assert [(i["user"], i["source_ip"], i["outcome"], i["known_user"]) for i in found] == [("bob", "203.0.113.9", "failure", False)] and "--info" in asked
 
 
 def test_deletions_while_the_sensor_was_off_are_found_at_start(pc):

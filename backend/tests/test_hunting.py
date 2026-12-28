@@ -230,7 +230,7 @@ def test_numbers_in_the_sentence_beat_the_models_numbers():
 
 @pytest.mark.parametrize(("written", "kept"), [
     ('type:auth ip:* account:* outcome:failure', "type:auth outcome:failure"), ('asset:"web server" -account:root', 'asset:"web server" -account:root'),
-    ("type:auth service:ssh or service:console", "")])
+    ("type:auth outcome:failure threshold:5 group_by:ip", "type:auth outcome:failure"), ("type:auth service:ssh or service:console", "")])
 def test_a_models_search_is_tidied_or_refused(written, kept):
     """The last one was written by a real model. Its "or" would have been searched for as a word and never matched."""
     providers.override = Model(SearchDraft(query=written, hours=24))

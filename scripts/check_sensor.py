@@ -134,7 +134,7 @@ def main() -> int:
             sources = state.get("sources") or {}
             problem = sources.get("error", "")
             count = api.call("/hunt?hours=48&q=" + urllib.parse.quote(f'type:auth asset:"{made["asset_id"]}"'))["total"] if not problem else 0
-            step("Sign-in records can be read", not problem and count >= args.expect_signins, problem or f"{sources.get('signins')}, {count} in the last day", warn=args.expect_signins < 0 or "does not write SSH sign-ins" in problem)
+            step("Sign-in records can be read", not problem and count >= args.expect_signins, problem or f"{sources.get('signins')}, {count} in the last day", warn=args.expect_signins < 0)
             seen = wait("the list of accounts, ports and startup items", lambda: (lambda v: v if v["reported_at"] else None)(api.call(here + "/inventory")))
             for part, name in (("account", "Accounts"), ("port", "Open ports"), ("startup", "Startup items")):
                 missing = part in seen["unread"]  # type: ignore[index]
