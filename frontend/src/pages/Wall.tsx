@@ -3,6 +3,7 @@ import { Maximize, Pause, Play, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, post } from "../api/client";
+import { asset, DEMO } from "../app/demo";
 import type { IncidentRow, Technique } from "../api/types";
 import { useCan, useLab, useLive } from "../app/session";
 import { useAct } from "../components/ActionCard";
@@ -102,7 +103,7 @@ export default function Wall() {
   const [p, setP] = useSearchParams(), view = p.get("view") === "attacks" ? "attacks" : "now", live = useLive(), lab = useLab();
   const q = useQuery({ queryKey: ["wall"], queryFn: () => api<Data>("/wall"), refetchInterval: 5000, enabled: view === "now" });
   const alarm = view === "now" && !!q.data?.incidents.length;
-  return <div className={`wallpage ${alarm ? "alarm" : ""}`}><header className="w-head"><img src="/emblem.svg" alt="" width={34} /><h1>{view === "attacks" ? "Recorded attacks" : lab ? "Practice lab, live" : "My systems, live"}</h1><Segmented label="View" value={view} onChange={(v) => setP(v === "attacks" ? { view: v } : {})} options={[{ id: "now", label: "Now" }, { id: "attacks", label: "Real attacks" }]} />
+  return <div className={`wallpage ${alarm ? "alarm" : ""}`}><header className="w-head"><img src={asset("emblem.svg")} alt="" width={34} /><h1>{view === "attacks" ? "Recorded attacks" : `${lab ? "Practice lab" : "My systems"}, ${DEMO ? "recorded" : "live"}`}</h1><Segmented label="View" value={view} onChange={(v) => setP(v === "attacks" ? { view: v } : {})} options={[{ id: "now", label: "Now" }, { id: "attacks", label: "Real attacks" }]} />
     <span className="grow" />{live.state !== "live" && <span className="no small" role="status">Not connected</span>}<Clock />
     <button className="btn ghost icon" aria-label="Full screen" title="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}><Maximize size={17} /></button><Link className="btn ghost icon" to="/overview" aria-label="Close the live wall" title="Close"><X size={19} /></Link></header>
     {view === "attacks" ? <Attacks /> : q.data ? <Now d={q.data} /> : q.error ? <Notice tone="bad">{q.error.message}</Notice> : <div className="w-ask" role="status">Loading</div>}</div>;

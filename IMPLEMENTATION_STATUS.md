@@ -27,6 +27,7 @@ Last checked: 28 December 2026.
 | One-command setup for a local AI model and for alerts, and a sensor self-check | `scripts/connect_ai.py`, `connect_alerts.py`, `check_sensor.py` |
 | Security scans on every push and every week | `.github/workflows/security.yml`, `SECURITY.md` |
 | Interactive guide at first sign-in, screen tour, replay from Settings | `frontend/src/components/Guide.tsx` |
+| Online demo: the real pages, played from a recording of the real system | `frontend/demo`, `scripts/record_demo.py` |
 | Six benchmarks, one on real attack logs | `backend/app/evaluation`, `ml/results` |
 | Console: overview, my systems, incidents, assets, relationships, analyst, response, playbooks, policies, attack range, wall, hunt, rules, coverage, team, evaluation, reports, audit, settings | `frontend/src/pages` |
 
@@ -34,7 +35,7 @@ Last checked: 28 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend and lab tests | 218 passed |
+| Backend and lab tests | 221 passed |
 | Frontend tests, ESLint, TypeScript | 29 passed, clean |
 | ruff, mypy | Clean |
 | Browser tests against two separate Docker installs, on GitHub | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, post } from "../api/client";
+import { asset } from "../app/demo";
 import { still } from "../components/motion";
 import { Notice } from "../components/ui";
 import { Scene, type NodeId } from "../range/engine";
@@ -36,7 +37,7 @@ export function Login() {
   const [email, setEmail] = useState(""), [password, setPassword] = useState(""), [code, setCode] = useState("");
   const signIn = useMutation({ mutationFn: () => post("/auth/login", { email, password, ...(code ? { code } : {}) }), onSuccess: async () => { await client.resetQueries({ queryKey: ["me"] }); go("/overview"); } });
   const step = signIn.error instanceof ApiError && ["second_factor_required", "second_factor_wrong"].includes(signIn.error.code) || !!code;
-  return <main className="login"><div className="art"><Scenery /><div className="brand"><img src="/emblem.svg" alt="" /><span>AegisAI</span></div>
+  return <main className="login"><div className="art"><Scenery /><div className="brand"><img src={asset("emblem.svg")} alt="" /><span>AegisAI</span></div>
     <div><h1>Recovery you can check.</h1><p className="muted" style={{ maxWidth: "36ch" }}>AI helps explain an incident. Code decides what may run. A separate check proves the fix worked.</p></div></div>
     <div className="formside"><form onSubmit={(e) => { e.preventDefault(); signIn.mutate(); }}><h1>Sign in</h1>
       <label className="field"><span>Email</span><input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>

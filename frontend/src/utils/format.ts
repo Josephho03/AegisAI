@@ -15,5 +15,7 @@ export function duration(seconds: number | null | undefined) {
   if (seconds < 172800) return `${Math.round(seconds / 3600)} h`;
   return `${Math.round(seconds / 86400)} d`;
 }
-export const age = (iso: string) => duration(Math.max(0, (Date.now() - Date.parse(iso)) / 1000));
+/** The online demo sets this to the time of its recording. */
+export const clock = { now: () => Date.now() };
+export const age = (iso: string) => duration(Math.max(0, (clock.now() - Date.parse(iso)) / 1000));
 export const MODE: Record<string, string> = { manual: "Manual", rule_only: "Rules", ai_assisted: "AI-assisted" };

@@ -299,6 +299,16 @@ e2e/        Browser tests and the screenshot script
 docs/       Architecture, threat model, model card, evaluation, demo script
 ```
 
+## The online demo
+
+`frontend/demo` holds a version of the console that needs no server. The pages are the real ones. Their answers come from a recording that `scripts/record_demo.py` made with the real API, worker, lab, sensor and a local AI model (Qwen3 4B), so nothing in it is made up. Approving a repair moves to the state the real system reached after the same approval. What was not recorded, such as a free question to the AI, is refused with a message that says so.
+
+```bash
+cd frontend && npm run build:demo
+```
+
+The result is a folder of static files, `frontend/dist-demo`.
+
 ## Extending it safely
 
 **A new detector:** add the rule in `backend/app/detection/service.py`, or a feature in `features.py`. A feature change needs a new `FEATURE_VERSION` and `make train`. Add ordinary activity to `dataset.py` that your detector might wrongly flag.

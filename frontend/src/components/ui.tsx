@@ -92,6 +92,7 @@ export function Modal({ title, wide, onClose, children }: { title: string; wide?
     const node = ref.current;
     const back = document.activeElement as HTMLElement | null;
     node?.showModal();
+    node?.querySelector<HTMLElement>("[data-first]")?.focus();
     return () => { node?.close(); back?.focus?.(); };
   }, []);
   return <dialog ref={ref} className={wide ? "wide" : undefined} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>

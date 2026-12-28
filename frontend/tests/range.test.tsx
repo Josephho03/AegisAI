@@ -45,6 +45,13 @@ test("a document is not called altered before the change is recorded", () => {
   expect(scene(beats, 2).altered.has("documents")).toBe(true);
 });
 
+test("a place that was only read is safe again when the way in is closed, and not before", () => {
+  const read = { ...run().events[1]!, id: "r", event_type: "file_access", action: "read", asset_id: "asset-documents", fields: { resource: "doc-payroll", device: "unrecognized-device" } };
+  const beats = story(run({ events: [...run().events, read], timeline: [...run().timeline, step(3, "incident.status", "INC-0001: Proven", "RESOLVED")] }), null);
+  expect(scene(beats, beats.length - 1).looks.documents).toBe("hit");
+  expect(scene(beats, beats.length).looks).toEqual({ identity: "safe" });
+});
+
 test("a repair that failed its checks goes back to looking compromised", () => {
   const beats = story(run({ timeline: [step(1, "incident.status", "INC-0001: Checking", "VERIFYING"), step(2, "incident.status", "INC-0001: Failed", "ROLLBACK_PENDING")] }), null);
   expect(scene(beats, beats.length).looks.identity).toBe("hit");

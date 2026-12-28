@@ -36,7 +36,7 @@ export type Incident = IncidentRow & {
   finding: Finding | null; finding_history: number; plans: Plan[]; checks: Check[]; notes: { at: string; by: string; text: string }[];
   playbook: { action_type: string; target: string; params: Record<string, string>; title: string }[];
 };
-export type Ev = { id: string; timestamp: string; received_at: string; event_type: string; action: string; outcome: string; asset_id: string; identity_id: string | null; source: string; source_type: string; content_hash: string; fields: Record<string, unknown> };
+export type Ev = { id: string; timestamp: string; received_at: string; event_type: string; action: string; outcome: string; asset_id: string; identity_id: string | null; source: string; source_type: string; content_hash: string; lab_run_id?: string | null; fields: Record<string, unknown> };
 export type Detection = {
   id: string; detector: string; detector_version: string; kind: string; title: string; score: number | null; threshold: number | null; event_ids: string[]; created_at: string;
   explanation: { why?: string; note?: string; contributions?: { feature: string; label: string; value: number; typical: number; score_drop: number }[] };

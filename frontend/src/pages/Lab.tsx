@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, finished, post } from "../api/client";
 import type { Action, Incident, LabRun, LabRunDetail, LabState, Mode, Paged, RunIncident, Scenario, Scenarios } from "../api/types";
+import { DEMO } from "../app/demo";
 import { useCan, useLab, useMe } from "../app/session";
 import { Approve, ExpiredPlan, useAct } from "../components/ActionCard";
 import { EventTimeline } from "../components/Evidence";
@@ -17,6 +18,7 @@ import { Stage, type Label } from "../range/Stage";
 import { usePlayback } from "../range/playback";
 import { chain, PHASES, scene as sceneAt, story, TARGETS } from "../range/story";
 import { dateTime, MODE, sentence, short, time } from "../utils/format";
+import { keep, kept } from "../utils/keep";
 
 const INSET = { left: 316, right: 392, top: 60, bottom: 176 };
 const WRONG: Record<NodeId, string> = { identity: "Account taken over", portal: "Settings weakened", documents: "File altered", helpdesk: "Hostile ticket" };
@@ -75,7 +77,7 @@ export function Lab() {
 function Range({ tabs }: { tabs: ReactNode }) {
   const [p, setP] = useSearchParams(), can = useCan("lab"), act = useAct();
   const [scenario, setScenario] = useState("LAB-05"), [mode, setMode] = useState<Mode>("ai_assisted"), [seed, setSeed] = useState("1"), [fail, setFail] = useState(false), [resetting, setResetting] = useState(false);
-  const [launched, setLaunched] = useState(""), [picked, setPicked] = useState(""), [sound, setSound] = useState(() => localStorage.getItem("aegis-sound") === "1");
+  const [launched, setLaunched] = useState(""), [picked, setPicked] = useState(""), [sound, setSound] = useState(() => kept("aegis-sound") === "1");
   const [scene] = useState(() => new Scene()), log = useRef<HTMLOListElement>(null);
   const q = useQuery({ queryKey: ["lab"], queryFn: () => api<Scenarios>("/lab/scenarios"), refetchInterval: 10_000 });
   const runs = useQuery({ queryKey: ["runs"], queryFn: () => api<Paged<LabRun>>("/lab/runs?size=8") });
@@ -107,14 +109,14 @@ function Range({ tabs }: { tabs: ReactNode }) {
     return <>
       <section className="range" aria-label="Attack range"><Stage scene={scene} labels={labels} picked={picked} onPick={setPicked} inset={INSET} />
         <header className="r-head"><h1>Attack range</h1>{tabs}<span className="grow" /><button className="btn ghost sm" onClick={() => { scene.recentre(); }}><Crosshair size={15} aria-hidden />Reset view</button>
-          <button className="btn ghost icon sm" aria-pressed={sound} aria-label="Sound" title={sound ? "Sound is on" : "Sound is off"} onClick={() => { localStorage.setItem("aegis-sound", sound ? "0" : "1"); setSound(!sound); }}>{sound ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
+          <button className="btn ghost icon sm" aria-pressed={sound} aria-label="Sound" title={sound ? "Sound is on" : "Sound is off"} onClick={() => { keep("aegis-sound", sound ? "0" : "1"); setSound(!sound); }}>{sound ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
           <button className="btn sm" disabled={!can} title={can ? undefined : "Needs the responder role"} onClick={() => setResetting(true)}><RotateCcw size={14} aria-hidden />Reset lab</button></header>
 
-        <aside className="r-ops panel" aria-label="Choose an attack"><ul>{d.items.map((s) => <li key={s.id}><button className="scen" aria-pressed={s.id === chosen.id} onClick={() => { setScenario(s.id); if (!s.can_fail) setFail(false); }}><span className="mono">{s.id}</span><b>{s.title}</b>{s.busy && <span className="inuse">In use</span>}</button></li>)}</ul>
+        <aside className="r-ops panel" aria-label="Choose an attack"><ul>{d.items.map((s) => <li key={s.id}><button className="scen" aria-pressed={s.id === chosen.id} onClick={() => { setScenario(s.id); if (!s.can_fail) setFail(false); }}><span className="mono">{s.id}</span><b>{s.title}</b>{s.busy && <span className="inuse">Not ready</span>}</button></li>)}</ul>
           <div className="brief"><p>{chosen.effect}</p><ul className="row tight" aria-label="Techniques">{chosen.techniques.map((t) => <li key={t.id}><a className="tech" href={t.url} target="_blank" rel="noreferrer" title={t.name}>{t.id}</a></li>)}</ul></div>
-          <div className="arm"><Segmented label="Protection mode" value={mode} onChange={setMode} options={d.modes.map((x) => ({ id: x.id, label: x.label }))} /><p className="small muted">{m.detail}</p>
-            <div className="row between"><label className="row tight"><span className="small muted">Seed</span><input className="input" style={{ width: 74, minHeight: 30, padding: "3px 8px" }} type="number" min={1} max={9999} value={seed} onChange={(e) => setSeed(e.target.value)} /></label>{chosen.can_fail && <label className="check small"><input type="checkbox" checked={fail} onChange={(e) => setFail(e.target.checked)} /><span>Break the first repair</span></label>}</div>
-            {d.error ? <Notice tone="bad"><b>The lab is offline.</b> {d.error}</Notice> : chosen.busy ? <Notice tone="warn">{chosen.busy}</Notice> : null}
+          <div className="arm">{d.modes.length > 1 && <Segmented label="Protection mode" value={mode} onChange={setMode} options={d.modes.map((x) => ({ id: x.id, label: x.label }))} />}<p className="small muted">{m.detail}</p>
+            <div className="row between">{!DEMO && <label className="row tight"><span className="small muted">Seed</span><input className="input" style={{ width: 74, minHeight: 30, padding: "3px 8px" }} type="number" min={1} max={9999} value={seed} onChange={(e) => setSeed(e.target.value)} /></label>}{chosen.can_fail && <label className="check small"><input type="checkbox" checked={fail} onChange={(e) => setFail(e.target.checked)} /><span>Break the first repair</span></label>}</div>
+            {d.error ? <Notice tone="bad"><b>The lab is offline.</b> {d.error}</Notice> : chosen.busy ? <Notice tone="warn">{chosen.busy}{can && <> <button className="linkish" onClick={() => setResetting(true)}>Reset lab</button></>}</Notice> : null}
             <HoldButton disabled={!can || !!chosen.busy || act.isPending || !!d.error || starting} title={can ? undefined : "Needs the responder role"} onFire={launch}>Launch {chosen.id}</HoldButton>{!can && <span className="small faint">Your role can watch the lab but not run it.</span>}</div></aside>
 
         <aside className="r-console panel" aria-label="Live log"><div className="row between bar"><h2>{r ? `${r.scenario}, ${r.mode === "ai_assisted" ? "AI-assisted" : MODE[r.mode]?.toLowerCase()}` : "Log"}</h2>{r && <span className="mono faint">{pb.at}/{beats.length}</span>}</div>

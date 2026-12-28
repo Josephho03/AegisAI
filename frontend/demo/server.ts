@@ -1,0 +1,125 @@
+/**
+ * Answers the pages' requests from a recording, so the demo needs no server. scripts/record_demo.py made the
+ * recording with the real API, worker, lab, sensor and AI model. A recording is a set of states: approving a repair
+ * moves to the state that the real system reached after the same approval.
+ */
+import type { Asset, Audit, Ev, IncidentRow } from "../src/api/types";
+import { BadQuery, search } from "./search";
+
+type Json = Record<string, unknown>;
+type Post = { path: string; body: Json; answer: Json };
+export type Tape = { nodes: { at: string; answers: Record<string, number>; moves: Record<string, number> }[]; posts: Post[]; blobs: unknown[] };
+export type Place = { lab: boolean; run: string; node: number; live: number };
+export type Reply = { status: number; body: unknown };
+
+export const START: Place = { lab: true, run: "", node: 0, live: 0 };
+const NOT_RECORDED = "This online demo is a recording, so it cannot do that. Run AegisAI on your own computer to try it.";
+const BEFORE = " Recorded right after the attack, before any repair.";
+const STATEFUL = ["/briefing", "/analyst/query"];
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const refuse = (message = NOT_RECORDED, status = 409): Reply => ({ status, body: { error: { code: status === 404 ? "not_found" : "recorded_demo", message } } });
+const has = (value: unknown, q: string) => String(value ?? "").toLowerCase().includes(q.toLowerCase());
+const canon = (v: unknown) => JSON.stringify(v, (_, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+const same = (a: Json, b: Json) => canon(a) === canon(b);
+
+export class Recording {
+  private tapes: Record<string, Tape> = {};
+  constructor(private open: (name: string) => Promise<Tape>, public place: Place = START, private moved: (p: Place) => void = () => {}) {}
+
+  async ready() {
+    this.tapes.base ??= await this.open("base");
+    if (this.place.run) await this.load(this.place.run);
+    if (!this.place.lab) await this.load("live");
+  }
+  private async load(name: string) { return (this.tapes[name] ??= await this.open(name)); }
+  private move(to: Partial<Place>) { this.place = { ...this.place, ...to }; this.moved(this.place); }
+  private get tape() { return this.tapes[this.place.lab ? this.place.run || "base" : "live"]!; }
+  private get node() { return this.tape.nodes[this.place.lab ? this.place.node : this.place.live]!; }
+  /** The clock of the recording, so "3 min ago" means what it meant then. */
+  get now() { return Date.parse(this.node.at); }
+
+  private get<T>(key: string): T | undefined {
+    const at = this.node.answers[key];
+    if (at !== undefined) return this.tape.blobs[at] as T;
+    const base = this.tapes.base!, from = this.place.lab ? base.nodes[0]!.answers[key] : undefined;
+    return from === undefined ? undefined : (base.blobs[from] as T);
+  }
+
+  read(path: string): Reply {
+    const url = new URL(path, "http://demo"), p = url.searchParams, page = Number(p.get("page") ?? 1), key = url.pathname, q = p.get("q") ?? "";
+    const cut = <T,>(items: T[], size: number) => ok({ items: items.slice((page - 1) * size, page * size), total: items.length, page, size });
+    if (key.startsWith("/jobs/")) return ok({ status: "done", error: "" });
+    if (key === "/incidents") {
+      let rows = this.get<IncidentRow[]>(key) ?? [];
+      for (const f of ["status", "stage", "owner", "benchmark"]) {
+        const v = p.get(f), ids = v ? this.get<string[]>(`/incidents?${f}=${v}`) : undefined;
+        if (ids) rows = rows.filter((r) => ids.includes(r.id));
+        else if (v && f === "status") rows = rows.filter((r) => r.status === v);
+      }
+      if (p.get("severity")) rows = rows.filter((r) => r.severity === p.get("severity"));
+      if (q) rows = rows.filter((r) => has(r.title, q) || has(r.ref, q) || has(JSON.stringify(r), q));
+      const rank = ["low", "medium", "high", "critical"], by = p.get("sort") ?? "created", up = p.get("order") === "asc" ? 1 : -1;
+      const of = (r: IncidentRow) => (by === "severity" ? rank.indexOf(r.severity) : by === "status" ? r.status : by === "number" ? r.ref : r.created_at);
+      return cut([...rows].sort((a, b) => (of(a) < of(b) ? -up : of(a) > of(b) ? up : b.ref.localeCompare(a.ref))), Number(p.get("size") ?? 20));
+    }
+    if (key === "/assets") return cut((this.get<Asset[]>(key) ?? []).filter((a) => (!q || has(a.name, q) || has(a.owner, q) || has(a.id, q)) && ["health", "criticality"].every((f) => !p.get(f) || a[f as "health"] === p.get(f))), Number(p.get("size") ?? 25));
+    if (key === "/audit") return cut((this.get<Audit[]>(key) ?? []).filter((a) => (!q || [a.actor, a.action, a.entity_id, a.reason].some((v) => has(v, q))) && (!p.get("outcome") || a.outcome === p.get("outcome"))), 30);
+    if (key === "/reports") return cut(this.get<unknown[]>(key) ?? [], 25);
+    if (/^\/computers\/[^/]+\/files$/.test(key)) return cut((this.get<{ path: string; state: string }[]>(key) ?? []).filter((f) => (!p.get("show") || f.state === p.get("show")) && (!q || has(f.path, q))), 25);
+    if (key === "/response/actions") return this.queue(p.get("queue") ?? "awaiting", page, Number(p.get("size") ?? 25));
+    if (key === "/hunt") {
+      const all = this.get<{ events: Ev[]; names: Record<string, string> }>(key)!, fields = Object.keys(this.get<{ fields: Json }>("/hunt/fields")!.fields);
+      try { return ok(search(all.events, all.names, fields, q, Number(p.get("hours") ?? 24), page, this.now)); } catch (e) { if (e instanceof BadQuery) return refuse(e.message, 422); throw e; }
+    }
+    if (key === "/relationships") {
+      const id = p.get("incident_id"), graph = this.get<{ nodes: { id: string }[]; edges: { relation: string; source_ref: string; target_ref: string }[] }>(id ? `${key}?incident_id=${id}` : key), relation = p.get("relation");
+      if (!graph) return refuse("This is not part of the recording.", 404);
+      const edges = graph.edges.filter((e) => !relation || e.relation === relation), used = new Set(edges.flatMap((e) => [e.source_ref, e.target_ref]));
+      return ok({ nodes: graph.nodes.filter((n) => used.has(n.id)), edges });
+    }
+    if (key === "/lab/scenarios") {
+      const lab = this.get<{ modes: { id: string }[] }>(key)!;
+      return ok({ ...lab, modes: lab.modes.filter((m) => m.id === "ai_assisted") }); // the only mode that was recorded
+    }
+    const hit = this.get<unknown>(key + url.search);
+    return hit === undefined ? refuse("This is not part of the recording.", 404) : ok(hit);
+  }
+
+  private queue(name: string, page: number, size: number): Reply {
+    const all = this.get<{ items: unknown[]; total: number }>(`/response/actions?queue=${name}`);
+    return all ? ok({ ...all, items: all.items.slice((page - 1) * size, page * size), page, size }) : refuse("This is not part of the recording.", 404);
+  }
+
+  async send(path: string, body: Json): Promise<Reply> {
+    if (["/me/guide", "/auth/logout"].includes(path)) return ok({ ok: true });
+    if (path === "/me/workspace") {
+      const live = body.workspace_id === "ws-live";
+      if (live) await this.load("live");
+      this.move({ lab: !live });
+      return ok({ ok: true });
+    }
+    if (path === "/lab/runs") {
+      const run = `${String(body.scenario)}${body.inject_failure ? "-drill" : ""}`;
+      await this.load(run);
+      this.move({ run, node: 0 });
+      return ok(this.get<{ items: unknown[] }>("/lab/runs?size=8")!.items[0]);
+    }
+    if (path === "/lab/reset") { this.move({ run: "", node: 0 }); return ok({ job_id: "demo" }); }
+    const next = this.node.moves[path];
+    if (next !== undefined) { this.move(this.place.lab ? { node: next } : { live: next }); return ok({ job_id: "demo", status: "queued" }); }
+    if (path.endsWith("/approve") && this.node.moves[path.replace(/approve$/, "execute")] !== undefined) return ok({ ok: true });
+    return this.answer(path, body);
+  }
+
+  /** What the model or the policy gateway answered to exactly this input. */
+  private answer(path: string, body: Json): Reply {
+    const find = (t: Tape) => t.posts.find((p) => p.path === path && same(p.body, body)), here = find(this.tape), stateful = STATEFUL.includes(path);
+    if (here) {
+      const late = stateful && (this.place.lab ? this.place.run && this.place.node > 0 : this.place.live > 0), note = path === "/briefing" ? "note" : "limitations";
+      return ok(late ? { ...here.answer, [note]: `${String(here.answer[note] ?? "")}${BEFORE}` } : here.answer);
+    }
+    const general = this.place.lab ? find(this.tapes.base!) : undefined;
+    if (general && !(path === "/briefing" || String(body.question ?? "").includes("attention"))) return ok(general.answer);
+    return refuse(stateful || /draft|hijack/.test(path) ? "This online demo only has the AI's recorded answers. Pick one of the examples, or run AegisAI on your own computer to ask anything." : NOT_RECORDED);
+  }
+}

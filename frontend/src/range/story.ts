@@ -68,6 +68,8 @@ export function scene(beats: Beat[], count: number) {
     else if (b.status) looks[b.node] = SAFE.has(b.status) ? "safe" : WORKING.has(b.status) ? "busy" : looks[b.node] ?? "hit";
     if (b.status && !SAFE.has(b.status) && !WORKING.has(b.status) && looks[b.node] === "busy") looks[b.node] = "hit";
   }
+  // A place that was only read has nothing to repair. It is safe again once the way in is closed.
+  if (status.size && [...status.values()].every((s) => SAFE.has(s))) for (const [node, look] of Object.entries(looks) as [NodeId, string][]) if (look === "hit" && !altered.has(node)) delete looks[node];
   return { looks, altered, status, techniques: [...techniques.values()], phase, denied };
 }
 
