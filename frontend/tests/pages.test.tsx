@@ -1,7 +1,7 @@
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { server, session, show } from "./helpers";
+import { action, server, session, show } from "./helpers";
 import { Analyst, Prose } from "../src/pages/Analyst";
 import { Incidents } from "../src/pages/Incidents";
 import { IncidentPage } from "../src/pages/Incident";
@@ -30,6 +30,16 @@ test("an unknown tab in the address opens the overview", async () => {
   server({ "GET /incidents/inc_1": incident, "GET /incidents/inc_1/evidence": { events: [], detections: [] } });
   show(<IncidentPage />, "/incidents/inc_1?tab=nothing", "/incidents/:id");
   expect((await screen.findByRole("tab", { name: "Overview" })).getAttribute("aria-selected")).toBe("true");
+});
+
+test("an expired plan offers a fresh one instead of an approval that must fail", async () => {
+  const plan = { id: "plan_1", origin: "runbook", policy_version: 1, status: "open", expired: true, created_at: "2026-01-01T10:00:00Z", expires_at: "2026-01-01T10:30:00Z", actions: [action()] };
+  const calls = server({ "GET /incidents/inc_1": { ...incident, status: "AWAITING_APPROVAL", playbook: [{}], plans: [plan] }, "GET /incidents/inc_1/evidence": { events: [], detections: [] }, "POST /incidents/inc_1/plans": plan });
+  show(<IncidentPage />, "/incidents/inc_1", "/incidents/:id");
+  const fresh = await screen.findByRole("button", { name: "Make a fresh plan" });
+  expect(screen.queryByRole("button", { name: "Review and approve" })).toBeNull();
+  await userEvent.click(fresh);
+  expect(calls.find((c) => c.method === "POST")).toMatchObject({ url: "/incidents/inc_1/plans", body: { source: "runbook" } });
 });
 
 test("stages that never happened are marked as skipped", async () => {

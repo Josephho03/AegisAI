@@ -109,6 +109,35 @@ def test_expired_plan_cannot_run(ready, db, lab):
     assert_blocked(api, action["id"], before, lab, "PLAN_EXPIRED")
 
 
+def _expire(db, plan_id):
+    db.get(ResponsePlan, plan_id).expires_at = utcnow() - timedelta(seconds=1)
+    db.commit()
+
+
+@pytest.mark.parametrize("done_first", [0, 1])
+def test_a_fresh_plan_finishes_what_an_expired_one_could_not(as_role, db, done_first):
+    """Also when the first of two repairs already ran before the plan got too old."""
+    api = as_role("responder")
+    inc = start(api, "LAB-01")
+    plan = inc["plans"][0]
+    assert plan["expired"] is False and len(plan["actions"]) == 2
+    for action in plan["actions"][:done_first]:
+        approve_and_run(api, action)
+    _expire(db, plan["id"])
+    left = plan["actions"][done_first]
+    refused = approve(api, left)
+    assert refused.status_code == 409 and refused.json()["error"]["code"] == "plan_expired"
+    assert api.get(f"/incidents/{inc['id']}").json()["plans"][0]["expired"] is True
+    assert {i["plan"]["expired"] for i in api.get("/response/actions").json()["items"]} == {True}
+
+    fresh = api.post(f"/incidents/{inc['id']}/plans", {"source": "runbook"}).json()
+    assert fresh["expired"] is False and fresh["id"] != plan["id"]
+    for action in fresh["actions"]:
+        approve_and_run(api, action)
+    after = api.get(f"/incidents/{inc['id']}").json()
+    assert after["status"] == "RESOLVED" and all(c["passed"] for c in after["checks"])
+
+
 def test_changed_lab_state_makes_the_approval_stale(ready, lab):
     api, _, action, _ = ready
     approve(api, action)

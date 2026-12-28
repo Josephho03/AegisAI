@@ -33,6 +33,12 @@ export function Approve({ action, onClose }: { action: Action; onClose: () => vo
     }, { onSettled: onClose })}>{act.isPending ? "Approving…" : run && last ? "Approve and run" : "Approve"}</button></div></Modal>;
 }
 
+/** Its approve button could only fail, so an expired plan offers the one step that helps instead. */
+export function ExpiredPlan({ incident }: { incident: string }) {
+  const can = useCan("investigate"), act = useAct("Fresh plan ready. Review it, then approve.");
+  return <Notice tone="warn"><b>This plan expired.</b> A plan is valid for a short time only, because the system may have changed since it was made. A fresh one uses the runbook's standard steps and checks the system again.<div style={{ marginTop: 10 }}><button className="btn primary sm" disabled={!can || act.isPending} title={can ? undefined : "Needs the analyst or responder role"} onClick={() => act.mutate(() => post(`/incidents/${incident}/plans`, { source: "runbook" }))}>{act.isPending ? "Making a plan…" : "Make a fresh plan"}</button></div></Notice>;
+}
+
 export function ActionCard({ action, incidentStatus, planOpen }: { action: Action; incidentStatus: string; planOpen: boolean }) {
   const can = useCan("respond");
   const [dialog, setDialog] = useState<"" | "approve" | "reject" | "rollback">("");
@@ -49,7 +55,7 @@ export function ActionCard({ action, incidentStatus, planOpen }: { action: Actio
     {action.preview.diff && !exec && action.status !== "EXPIRED" && <><p>{action.preview.effect}</p><Diff lines={action.preview.diff} /><details><summary>Preconditions, checks and rollback</summary><dl className="meta" style={{ marginTop: 10 }}><dt>Before running</dt><dd>{action.preview.preconditions?.join(". ")}</dd><dt>Afterwards</dt><dd>{action.preview.checks?.join(". ")}</dd><dt>If checks fail</dt><dd>{action.preview.rollback}</dd></dl></details></>}
     {action.approval && <p className="small muted">{action.approval.decision === "approve" ? "Approved" : "Rejected"} by {action.approval.decision === "approve" && action.approved_by.length > 1 ? action.approved_by.join(" and ") : action.approval.actor} at {dateTime(action.approval.created_at)}: “{action.approval.reason}”</p>}
     {action.approvals_needed > 1 && action.status === "PROPOSED" && planOpen && <Notice tone="warn"><b>This needs {action.approvals_needed} different people.</b> {action.approved_by.length ? `Approved so far by ${action.approved_by.join(", ")}.` : "Nobody has approved it yet."}</Notice>}
-    {action.status === "BLOCKED" && <Notice tone="bad">This was approved, but a condition changed before it ran, so it was blocked. Generate a new plan.</Notice>}
+    {action.status === "BLOCKED" && <Notice tone="bad">This was approved, but a condition changed before it ran, so it was blocked. Make a new plan and review it.</Notice>}
     {exec && <dl className="meta"><dt>Execution</dt><dd>{exec.status.toLowerCase()}{exec.duration_ms !== null && ` in ${duration(exec.duration_ms / 1000)}`}{exec.attempt > 1 && `, attempt ${exec.attempt}`}{exec.error && `: ${exec.error}`}</dd><dt>State before</dt><dd className="mono">{short(exec.pre_state_hash)}</dd><dt>State after</dt><dd className="mono">{short(exec.post_state_hash)}</dd></dl>}
     {action.checks.length > 0 && <div className="stack s"><h3>Independent checks</h3><Checks items={action.checks} /></div>}
     {(action.status === "PROPOSED" || action.status === "APPROVED") && planOpen && <div className="row no-print">

@@ -18,7 +18,7 @@ export type Action = {
   execution: { id: string; status: string; error: string; attempt: number; duration_ms: number | null; pre_state_hash: string | null; post_state_hash: string | null; finished_at: string | null } | null;
   checks: Check[]; approved_by: string[]; approvals_needed: number;
 };
-export type Plan = { id: string; origin: string; runbook_ref: string; policy_version: number; requested_by: string; status: string; created_at: string; expires_at: string; actions: Action[] };
+export type Plan = { id: string; origin: string; runbook_ref: string; policy_version: number; requested_by: string; status: string; created_at: string; expires_at: string; expired: boolean; actions: Action[] };
 export type Finding = {
   id: string; provider: string; model: string; is_fallback: boolean; input_hash: string; latency_ms: number; created_at: string; status: string;
   grounding: { claims: number; kept: number; dropped_claims: string[]; unknown_citations: string[]; provider_error: string };

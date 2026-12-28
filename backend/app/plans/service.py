@@ -175,7 +175,7 @@ def decide(db: Session, actor: Actor, action_id: str, decision: str, reason: str
     if incident.status != "AWAITING_APPROVAL" or action.status != "PROPOSED":
         raise DomainError(409, "not_reviewable", f"This action is {action.status.lower()} and cannot be reviewed now.")
     if plan.status != "open" or utcnow() >= plan.expires_at:
-        raise DomainError(409, "plan_expired", "This plan expired. Generate a new one and review it again.")
+        raise DomainError(409, "plan_expired", "This plan is too old to approve, because things may have changed since it was made. Make a fresh plan and review that one.")
     if reviewed_hash != action.action_hash or action_hash(plan, action) != action.action_hash:
         raise DomainError(409, "action_changed", "The action differs from the one you reviewed. Reload and review again.")
     needed = approvals_needed(active_policy(db, incident.workspace_id), action.action_type)

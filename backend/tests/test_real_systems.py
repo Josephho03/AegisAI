@@ -28,6 +28,7 @@ from app.models import (
     HostFile,
     Identity,
     Incident,
+    ResponsePlan,
     Sensor,
     SensorTask,
 )
@@ -149,6 +150,17 @@ def test_a_changed_file_is_restored_on_disk_and_proven(pc):
     assert (pc.folder / "config.ini").read_text() == "safe=1"
     after = pc.incident()
     assert after["status"] == "RESOLVED" and all(c["passed"] for c in after["checks"])
+
+
+def test_an_expired_plan_for_a_real_file_can_be_made_again(pc, db):
+    incident = changed(pc)
+    db.get(ResponsePlan, incident["plans"][0]["id"]).expires_at = utcnow() - timedelta(seconds=1)
+    db.commit()
+    assert pc.incident()["plans"][0]["expired"] is True
+    assert pc.api.post(f"/incidents/{incident['id']}/plans", {"source": "runbook"}).status_code == 201
+    with pc:
+        approve_action(pc, pc.incident())
+    assert (pc.folder / "config.ini").read_text() == "safe=1" and pc.incident()["status"] == "RESOLVED"
 
 
 def test_nothing_is_reported_as_wrong_before_a_person_approves_a_baseline(pc):

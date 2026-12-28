@@ -195,7 +195,7 @@ def authorize_execution(db: Session, incident: Incident, plan: ResponsePlan, act
     """The last gate, run immediately before mutation with freshly read state."""
     policy = active_policy(db, incident.workspace_id)
     if plan.status != "open" or now >= plan.expires_at:
-        return Decision("deny", "PLAN_EXPIRED", "The plan expired. Generate a new one.")
+        return Decision("deny", "PLAN_EXPIRED", "The plan expired before it ran. Make a fresh plan.")
     if policy.version != plan.policy_version:
         return Decision("deny", "POLICY_CHANGED", "Policy changed after this plan was made.")
     if approval is None or approval.decision != "approve" or now >= approval.expires_at:

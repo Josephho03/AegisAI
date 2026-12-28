@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, post } from "../api/client";
 import type { Audit, Detection, Ev, Incident } from "../api/types";
 import { useCan, useLive } from "../app/session";
-import { ActionCard, useAct } from "../components/ActionCard";
+import { ActionCard, ExpiredPlan, useAct } from "../components/ActionCard";
 import { AuditTable } from "../components/AuditTable";
 import { DetectionList, EventTimeline } from "../components/Evidence";
 import { FindingsPanel } from "../components/Findings";
@@ -46,7 +46,7 @@ export function IncidentPage() {
   const audit = useQuery({ queryKey: ["incident-audit", id], queryFn: () => api<{ items: Audit[] }>(`/incidents/${id}/audit`), enabled: tab === "audit" });
   const act = useAct();
   return <Load q={q} height={560}>{(i) => {
-    const plan = i.plans[0], open = plan?.status === "open";
+    const plan = i.plans[0], open = plan?.status === "open" && !plan.expired;
     const plannable = can && i.playbook.length > 0 && ["INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL"].includes(i.status);
     const canStart = ["NEW", "TRIAGED", "REOPENED", "INVESTIGATING", "PLAN_READY", "AWAITING_APPROVAL"].includes(i.status);
     const makePlan = (source: string) => act.mutate(() => post(`/incidents/${id}/plans`, { source }));
@@ -56,9 +56,9 @@ export function IncidentPage() {
     const response = byHand ? <div className="stack"><section className="card stack"><h2>Steps for you</h2><p className="muted">AegisAI does not change firewalls, passwords or GitHub settings. A person does, and then AegisAI checks the result.</p>{steps.length ? <ul className="stack">{steps.map((s) => <li key={s.id}><h3>{s.section}</h3><p className="muted">{s.text}</p></li>)}</ul> : <Link to="/playbooks">Read the playbook</Link>}
       {i.status === "INVESTIGATING" ? <div><button className="btn primary" disabled={!decide || act.isPending} onClick={() => setDialog("confirm")}>Check that it worked</button></div> : i.status === "FAILED" && <Notice tone="bad"><b>Not resolved yet.</b> See which check failed below. When you have dealt with it, reopen, investigate again and repeat the check.</Notice>}</section>{accept}</div> : <div className="stack">{accept}
       {i.status === "ROLLED_BACK" && <Notice tone="warn"><b>Rolled back, still unresolved.</b> The system is back in the state it had before the change. Reopen the incident and plan again.</Notice>}
-      {plan ? <><div className="row between"><h2>Response plan</h2><span className="small muted">{plan.origin === "ai" ? "AI" : sentence(plan.origin)} plan, policy v{plan.policy_version}, {open ? `expires ${time(plan.expires_at)}` : plan.status}</span></div>
+      {plan ? <><div className="row between"><h2>Response plan</h2><span className="small muted">{plan.origin === "ai" ? "AI" : sentence(plan.origin)} plan, policy v{plan.policy_version}, {open ? `expires ${time(plan.expires_at)}` : plan.expired ? "expired" : plan.status}</span></div>{plan.expired && plannable && <ExpiredPlan incident={id} />}
         {plan.actions.map((a) => <ActionCard key={a.id} action={a} incidentStatus={i.status} planOpen={open} />)}</> : <div className="card"><Empty title="No response plan yet">{i.status === "NEW" ? "Investigate first, then choose how to respond." : i.playbook.length ? "Use the runbook steps that match this evidence." : "This incident does not call for an automatic change."}</Empty></div>}
-      {plannable && <div className="row no-print"><button className={`btn ${plan ? "" : "primary"}`} disabled={act.isPending} onClick={() => makePlan("runbook")}>{plan ? "Regenerate from runbook" : "Create plan from runbook"}</button>{i.mode === "ai_assisted" && <button className="btn" disabled={act.isPending} onClick={() => makePlan("ai")}>Ask the AI planner{plan && " again"}</button>}</div>}</div>;
+      {plannable && <div className="row no-print">{!plan?.expired && <button className={`btn ${plan ? "" : "primary"}`} disabled={act.isPending} onClick={() => makePlan("runbook")}>{plan ? "Regenerate from runbook" : "Create plan from runbook"}</button>}{i.mode === "ai_assisted" && <button className="btn" disabled={act.isPending} onClick={() => makePlan("ai")}>Ask the AI planner{plan && " again"}</button>}</div>}</div>;
     const finals = i.checks.filter((c) => c.phase === "final" || c.phase === "containment" || c.phase === "rollback");
     return <><PageHead title={i.title} actions={<><Link className="btn" to={`/reports/${i.id}`}>Report</Link>{can && canStart && <button className={`btn ${["NEW", "TRIAGED", "REOPENED"].includes(i.status) ? "primary" : ""}`} disabled={act.isPending} onClick={() => act.mutate(() => post(`/incidents/${id}/investigate`))}>{i.finding ? "Investigate again" : "Investigate"}</button>}
         {can && ["RESOLVED", "DISMISSED", "CONTAINED", "FAILED", "ROLLED_BACK"].includes(i.status) && <button className={`btn ${i.status === "ROLLED_BACK" ? "primary" : ""}`} onClick={() => setDialog("reopen")}>Reopen</button>}

@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, finished, post } from "../api/client";
 import type { Action, Incident, LabRun, LabRunDetail, LabState, Mode, Paged, RunIncident, Scenario, Scenarios } from "../api/types";
 import { useCan, useLab, useMe } from "../app/session";
-import { Approve, useAct } from "../components/ActionCard";
+import { Approve, ExpiredPlan, useAct } from "../components/ActionCard";
 import { EventTimeline } from "../components/Evidence";
 import { SwitchSpace } from "../components/Spaces";
 import { Chip, Empty, Load, Modal, Notice, PageHead, Segmented, Status, Tabs } from "../components/ui";
@@ -37,10 +37,10 @@ function ActionLine({ action, waiting }: { action: Action; waiting: boolean }) {
 }
 
 function Duties({ items, shown }: { items: RunIncident[]; shown: Map<string, string> }) {
-  const full = useQueries({ queries: items.map((i) => ({ queryKey: ["incident", i.id], queryFn: () => api<Incident>(`/incidents/${i.id}`) })) });
+  const full = useQueries({ queries: items.map((i) => ({ queryKey: ["incident", i.id], queryFn: () => api<Incident>(`/incidents/${i.id}`), refetchInterval: 15_000 })) });
   return <div className="duties">{items.map((i, n) => { const d = full[n]?.data, plan = d?.plans[0]; return <section key={i.id} aria-label={i.ref}><div className="row between" style={{ flexWrap: "nowrap" }}><h3><span className="mono faint">{i.ref}</span> {i.title}</h3></div>
     <div className="row between"><Status value={shown.get(i.id) ?? i.status} /><Link className="small row tight" to={`/incidents/${i.id}`}>Open the incident<ArrowUpRight size={14} aria-hidden /></Link></div>
-    {plan && <ul>{plan.actions.map((a) => <ActionLine key={a.id} action={a} waiting={plan.status === "open" && d.status === "AWAITING_APPROVAL"} />)}</ul>}
+    {plan && <ul>{plan.actions.map((a) => <ActionLine key={a.id} action={a} waiting={plan.status === "open" && !plan.expired && d.status === "AWAITING_APPROVAL"} />)}</ul>}{plan?.expired && d?.status === "AWAITING_APPROVAL" && <ExpiredPlan incident={i.id} />}
     {i.status === "ROLLBACK_PENDING" && <Notice tone="bad">The repair ran, but the checks failed. Open the incident to roll it back.</Notice>}
     {i.status === "INVESTIGATING" && !plan && <p className="small muted">No plan yet. Open the incident to choose one.</p>}</section>; })}</div>;
 }
