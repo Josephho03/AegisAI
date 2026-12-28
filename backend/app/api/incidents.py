@@ -176,7 +176,10 @@ def new_plan(incident_id: str, body: PlanBody, who: Investigator, db: Db) -> dic
         plan = create_plan(db, incident, who.actor, body.proposals, "analyst", who.email)
         db.commit()
     else:
-        plan = make_plan(db, incident, who.actor, force_runbook=body.source == "runbook")
+        made = make_plan(db, incident, who.actor, force_runbook=body.source == "runbook")
+        if made is None:
+            raise DomainError(409, "changed_meanwhile", "The incident changed while the model was thinking. Look at it again, then plan.")
+        plan = made
     return plan_full(db, plan)
 
 

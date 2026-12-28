@@ -71,17 +71,21 @@ def run_investigation(db: Session, incident: Incident, actor: Actor) -> None:
         return
     investigate(db, incident, actor, use_model=incident.mode == "ai_assisted")
     db.commit()
+    db.refresh(incident)  # a model can take minutes, and people keep working meanwhile
+    if incident.status != "INVESTIGATING":
+        return
     if not incident.task_scope and not is_lab(db, incident.workspace_id):
         return  # nothing here may be automated: a person follows the runbook, then asks for the checks
     if incident.mode != "manual" or incident.incident_type == "agent_injection":
         make_plan(db, incident, actor)
 
 
-def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool = False) -> ResponsePlan:
+def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool = False) -> ResponsePlan | None:
     if incident.status != "INVESTIGATING":
         transition(db, incident, "INVESTIGATING", actor, "Planning again")
     proposals, origin, who = runbook_proposals(incident), "runbook", "runbook"
     if incident.mode == "ai_assisted" and not force_runbook:
+        db.commit()  # nothing stays locked while the model thinks
         suggested = propose(db, incident)
         if suggested:
             usable = [p for p in suggested[0] if {"action_type": p.action_type, "target": p.target, "params": p.params} in incident.task_scope]
@@ -90,6 +94,10 @@ def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool
             else:
                 activity(db, incident.workspace_id, "plan", "The model proposed nothing usable; using the runbook",
                          incident.id, incident.lab_run_id)
+    db.refresh(incident, with_for_update=True)
+    if incident.status != "INVESTIGATING":  # dismissed, reset or planned by hand while the model was thinking
+        db.rollback()
+        return None
     plan = create_plan(db, incident, actor, proposals, origin, who, drill_proposals(db, incident))
     db.commit()
     if incident.status == "PLAN_READY" and not incident.task_scope:
@@ -121,8 +129,11 @@ def new_run(db: Session, actor: Actor, scenario: str, mode: str, seed: int, inje
     return run
 
 
-def run_scenario(db: Session, run: LabRun, benchmark: bool = False) -> Incident | None:
-    """Trigger the lab, pull back what it logged, and push it through the normal pipeline."""
+def run_scenario(db: Session, run: LabRun, benchmark: bool = False, hand_over: bool = False) -> Incident | None:
+    """Trigger the lab, pull back what it logged, and push it through the normal pipeline.
+
+    With hand_over, the investigation becomes its own job, because a language model may need minutes.
+    """
     workspace_id = run.workspace_id
     actor = system_actor("orchestrator", workspace_id)
     run.status, run.started_at = "running", utcnow()
@@ -146,7 +157,10 @@ def run_scenario(db: Session, run: LabRun, benchmark: bool = False) -> Incident 
         if each.status == "NEW":
             begin_investigation(db, each, actor)
             db.commit()
-        run_investigation(db, each, actor)
+        if hand_over:
+            enqueue(db, workspace_id, "investigate", {"incident_id": each.id, "actor": actor.name, "role": actor.role}, f"investigate:{each.id}:auto")
+        else:
+            run_investigation(db, each, actor)
     run.status, run.finished_at = "completed", utcnow()
     activity(db, workspace_id, "lab.finished", f"{run.scenario} is staged. The incident continues from here",
              run.incident_id, run.id)

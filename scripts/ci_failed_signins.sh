@@ -14,10 +14,17 @@ else
   echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/00-aegis-test.conf >/dev/null  # these machines accept keys only
   sudo systemctl restart ssh || { sudo apt-get install -y -qq openssh-server >/dev/null && sudo systemctl start ssh; }
 fi
+if [ "$RUNNER_OS" = Linux ]; then
+  # OpenSSH itself stops answering an address after a few failures; this test needs all twelve.
+  echo "PerSourcePenalties no" | sudo tee -a /etc/ssh/sshd_config.d/00-aegis-test.conf >/dev/null
+  sudo sshd -t 2>/dev/null || sudo sed -i '/PerSourcePenalties/d' /etc/ssh/sshd_config.d/00-aegis-test.conf
+  sudo systemctl restart ssh
+fi
 printf '#!/bin/sh\necho wrong-password\n' > "$RUNNER_TEMP/ask"; chmod +x "$RUNNER_TEMP/ask"
 export SSH_ASKPASS="$RUNNER_TEMP/ask" SSH_ASKPASS_REQUIRE=force DISPLAY=:0
 for i in $(seq 12); do
-  ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 -o PubkeyAuthentication=no \
-      -o PreferredAuthentications=password,keyboard-interactive -o ConnectTimeout=5 aegis-nobody@127.0.0.1 true 2>&1 | tail -1
+  # perl: macOS has no "timeout" command
+  perl -e 'alarm 20; exec @ARGV' ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 \
+      -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o ConnectTimeout=5 aegis-nobody@127.0.0.1 true 2>&1 | tail -1
 done
 exit 0

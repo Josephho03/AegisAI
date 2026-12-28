@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     ai_provider: Literal["offline", "anthropic", "ollama"] = "offline"
     ai_model: str = ""
     ai_allow_external: bool = False
-    ai_timeout_seconds: float = 60
+    ai_timeout_seconds: float = 0  # 0 means 60 seconds for Claude and 10 minutes for a model on this computer
     ollama_url: str = "http://127.0.0.1:11434"
 
     # Real sign-in and file data stays on this machine unless this is also true.

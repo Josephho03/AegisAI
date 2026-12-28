@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import signal
+import threading
 import time
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..ai.providers import provider_for
 from ..alerts import service as alerts
 from ..audit.service import Actor
 from ..config import get_settings
@@ -18,7 +20,7 @@ from ..incidents import orchestrator
 from ..models import Asset, Incident, Job, LabRun, Sensor
 from ..recovery.service import RETRYABLE, execute_action, rollback, verify_containment
 from ..util import DomainError
-from .queue import claim, enqueue, finish
+from .queue import claim, enqueue, finish, keep_alive
 
 log = logging.getLogger("aegis.worker")
 
@@ -29,7 +31,7 @@ def handle(db: Session, job: Job) -> None:
     if job.kind == "lab_run":
         run = db.get(LabRun, p["run_id"])
         if run and run.status != "completed":
-            orchestrator.run_scenario(db, run)
+            orchestrator.run_scenario(db, run, hand_over=run.mode == "ai_assisted" and provider_for(True) is not None)
     elif job.kind == "lab_reset":
         orchestrator.reset_lab(db, actor)
     elif job.kind in ("investigate", "verify_containment"):
@@ -64,10 +66,10 @@ def handle(db: Session, job: Job) -> None:
         raise DomainError(422, "unknown_job", "Unknown job kind")
 
 
-def run_once() -> bool:
+def run_once(lane: str = "all") -> bool:
     factory = session_factory()
     with factory() as db:
-        job = claim(db)
+        job = claim(db, lane)
     if job is None:
         return False
     error, retry = "", False
@@ -100,27 +102,48 @@ def tick(db: Session) -> None:
     db.commit()
 
 
+def _lane(lane: str, stopped: threading.Event) -> None:
+    while not stopped.is_set():
+        try:
+            if not run_once(lane):
+                stopped.wait(0.4)
+        except Exception:  # database restart: keep trying, the queue is durable
+            log.exception("%s lane error", lane)
+            stopped.wait(2)
+
+
+def _beat(stopped: threading.Event) -> None:
+    while not stopped.wait(15):
+        try:
+            with session_factory()() as db:
+                keep_alive(db)
+        except Exception:
+            log.exception("could not extend job leases")
+
+
 def main() -> None:
+    """Two lanes, so an approved repair never waits behind a language model that is still thinking."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    running = True
+    stopped = threading.Event()
 
     def stop(*_: object) -> None:
-        nonlocal running
-        running = False
+        stopped.set()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    for work in (lambda: _lane("slow", stopped), lambda: _beat(stopped)):
+        threading.Thread(target=work, daemon=True).start()  # a stop does not wait for a model; the job is retried
     log.info("worker ready")
     next_tick = 0.0
-    while running:
+    while not stopped.is_set():
         try:
             if time.monotonic() > next_tick:
                 next_tick = time.monotonic() + 30
                 with session_factory()() as db:
                     tick(db)
-            if not run_once():
+            if not run_once("fast"):
                 time.sleep(0.4)
-        except Exception:  # database restart: keep trying, the queue is durable
+        except Exception:
             log.exception("worker loop error")
             time.sleep(2)
 
