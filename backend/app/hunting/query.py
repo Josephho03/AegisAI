@@ -29,6 +29,15 @@ FIELDS: dict[str, str] = {
     "asset": "name or id of the system", "account": "account name or id", "ip": "source address, * at the end is allowed",
     "path": "file path or resource", "source": "lab, sensor or repository check that reported it", "device": "known-device or unrecognized-device",
     "service": "ssh, console, remote desktop", "run": "id of a lab run"}
+# Every kind of event that is recorded, with its actions and their possible outcomes. Drafts written by a model are held to this.
+_ANYWHERE: dict[str, dict[str, set[str]]] = {"auth": {"login": {"success", "failure"}}}
+LAB_EVENTS = _ANYWHERE | {
+    "file_access": {"read": {"success", "denied"}, "write": {"success"}}, "integrity": {"check": {"match", "mismatch"}},
+    "acl_change": {"grant": {"success"}}, "artifact": {"submit": {"success"}}}
+LIVE_EVENTS = _ANYWHERE | {
+    "integrity": {"modified": {"mismatch"}, "deleted": {"mismatch"}, "restored": {"match"}, "created": {"success"}},
+    "inventory": {f"{k}_{what}": {"mismatch"} for k in ("account", "port", "startup") for what in ("added", "changed")},
+    "posture": {"settings_changed": {"mismatch"}}}
 _JSON = {"ip": "source_ip", "device": "device", "service": "service"}
 _COLUMN: dict[str, Any] = {"type": Event.event_type, "action": Event.action, "outcome": Event.outcome, "run": Event.lab_run_id}
 

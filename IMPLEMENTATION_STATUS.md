@@ -34,8 +34,8 @@ Last checked: 28 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend and lab tests, on GitHub | 209 passed |
-| Frontend tests, ESLint, TypeScript | 27 passed, clean |
+| Backend and lab tests | 215 passed |
+| Frontend tests, ESLint, TypeScript | 28 passed, clean |
 | ruff, mypy | Clean |
 | Browser tests against two separate Docker installs, on GitHub | 18 passed: 15 acceptance, 3 layout at 1440, 1024 and 390 pixels wide |
 | **Sensor on real Windows, Mac and Linux machines, on GitHub** | All 7 checks passed on each: a changed and a deleted file caught, approved, put back and verified; real failed sign-ins, accounts, open ports and startup items read |

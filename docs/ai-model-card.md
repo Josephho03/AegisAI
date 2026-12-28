@@ -55,7 +55,7 @@ Keyword search (BM25) and semantic search (TF-IDF reduced with SVD), merged by r
 
 **Not measured:** the Claude API adapter with a real key, and larger local models.
 
-**Known weakness:** small models are bad with units and limits. When a sentence contains a number, such as "the last 2 days", code reads it and overrides the model.
+**Known weakness:** small models are bad with units and limits. When a sentence contains a number, such as "the last 2 days", code reads it and overrides the model. They also join words that never occur together, such as a changed file with the outcome "match". Code knows which events are recorded, repairs or removes such a combination, and otherwise falls back to word matching.
 
 On the Claude API adapter, refused requests may be retried by a fallback model, because security text can trigger safety filters. The model that actually answered is recorded. Check the provider's data-retention terms before sending anything that is not synthetic.
 

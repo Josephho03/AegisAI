@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..detection.attack import catalogue, techniques_for
-from ..hunting.query import FIELDS, GROUPS, parse
+from ..hunting.query import FIELDS, GROUPS, LAB_EVENTS, LIVE_EVENTS, Term, parse
 from ..models import Asset, Detection, Identity, Incident, IncidentEvidence
 from ..util import DomainError
 from .limits import short
@@ -74,7 +74,7 @@ def _written_hours(low: str) -> int | None:
 
 def _written_minutes(low: str) -> int | None:
     span = re.search(r"(?<!\d)(\d{1,4})\s*(minute|min|hour|day)", low)
-    return int(span[1]) * {"minute": 1, "min": 1, "hour": 60, "day": 1440}[span[2]] if span else 60 if "hour" in low else 1440 if "day" in low else None
+    return int(span[1]) * {"minute": 1, "min": 1, "hour": 60, "day": 1440}[span[2]] if span else 60 if "hour" in low else 1440 if "day" in low or "week" in low else None
 
 
 def _written_limit(low: str) -> int | None:
@@ -111,12 +111,44 @@ def _plain_query(db: Session, workspace_id: str, text: str) -> tuple[str, int, l
 _REPEATED = re.compile(r"(?<!\S)(?:threshold|limit|count|window|window_minutes|group|group_by)[:=]\S*")
 
 
-def _tidy(query: str) -> str:
+_MEANING = {
+    "auth": "someone signed in or tried to", "file_access": "a person opened or saved a document", "acl_change": "someone was given access to a document",
+    "integrity": "a watched file or setting was compared with its approved version, so changed or tampered files are here", "artifact": "a ticket or message arrived",
+    "inventory": "a new or changed account, open port or startup item on a computer", "posture": "repository settings changed"}
+_BAD = {"failure", "denied", "mismatch"}
+_PERSONAL = {"ip", "account", "device", "service"}
+
+
+def _possible(terms: list[Term], events: dict[str, dict[str, set[str]]]) -> list[Term]:
+    """Small models join words that never occur together, such as a changed file with the outcome "match". That would find nothing, forever."""
+    said = {t.field: t.value for t in terms if not t.negate}
+    kind, action, outcome = said.get("type"), said.get("action"), said.get("outcome")
+    if kind is None:
+        return terms
+    if kind not in events:  # an action written as the type
+        action = kind
+        kind = next((k for k, actions in events.items() if action in actions), None)
+        if kind is None:
+            raise DomainError(422, "bad_query", f"The model chose '{said['type']}', which is not recorded here")
+    if action not in events[kind]:
+        outcome = "mismatch" if kind == "integrity" and action in ("modified", "deleted") else outcome  # the lab calls both a failed check
+        action = None
+    can = events[kind][action] if action else set().union(*events[kind].values())
+    if outcome and outcome not in can:
+        near = (can & _BAD) if outcome in _BAD else can
+        outcome = next(iter(near)) if len(near) == 1 else None
+    fixed = {"type": kind, "action": action, "outcome": outcome}
+    kept = [t for t in terms if t.negate or (t.field not in fixed and not (t.field in _PERSONAL and kind in ("inventory", "posture")))]
+    return [Term(f, v, False) for f, v in fixed.items() if v] + kept
+
+
+def _tidy(query: str, lab: bool) -> str:
     """A model's search goes through the parser that typed text goes through, and may not use words this language does not have."""
     query = _REPEATED.sub(" ", query)  # the limit and the group have their own fields; small models write them twice
     terms = [t for t in parse(query) if not (t.field and t.value.strip("*") == "" and not t.negate)]  # ip:* says nothing
     if any(not t.field and t.value.lower() in ("or", "and", "not", "|", "||", "&&") for t in terms):
         raise DomainError(422, "bad_query", "The model wrote a search this console cannot run")
+    terms = _possible(terms, LAB_EVENTS if lab else LIVE_EVENTS)
     return " ".join(f"{'-' if t.negate else ''}{t.field + ':' if t.field else ''}{_quoted(t.value)}" for t in terms)
 
 
@@ -128,9 +160,11 @@ def _ask(db: Session, lab: bool, system: str, sentence: str, schema: type[BaseMo
     provider = provider_for(lab)
     if provider is None:
         return None, "", ""
+    recorded = "; ".join(f"type:{kind} means {_MEANING[kind]}, with " + ", ".join(f"action:{a} outcome:{' or '.join(sorted(o))}" for a, o in actions.items())
+                         for kind, actions in (LAB_EVENTS if lab else LIVE_EVENTS).items())
     try:
-        out = provider.structured(system, f"<sentence>\n{sentence.replace('<', ' ').replace('>', ' ')}\n</sentence>", schema)
-        out.value.query = _tidy(out.value.query)  # type: ignore[attr-defined]
+        out = provider.structured(f"{system} Only these events are ever recorded: {recorded}.", f"<sentence>\n{sentence.replace('<', ' ').replace('>', ' ')}\n</sentence>", schema)
+        out.value.query = _tidy(out.value.query, lab)  # type: ignore[attr-defined]
         return out.value, f"{provider.name}/{out.model}", ""
     except (ProviderError, DomainError) as err:
         return None, "", str(err)
@@ -148,7 +182,7 @@ def draft_search(db: Session, workspace_id: str, lab: bool, sentence: str) -> di
 
 
 def _technique(query: str) -> str | None:
-    return "T1110" if "type:auth" in query and "failure" in query else "T1565.001" if "integrity" in query else "T1213" if "file_access" in query else None
+    return "T1110" if "type:auth" in query and "failure" in query else "T1565.001" if "integrity" in query or "action:write" in query else "T1213" if "file_access" in query else None
 
 
 def draft_rule(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict[str, Any]:
@@ -158,9 +192,10 @@ def draft_rule(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict
     value, by, error = _ask(db, lab, SYSTEM.format(fields=fields) + " The limit, the time window and the group have their own fields: threshold, window_minutes and group_by. Never write "
                              f"them inside the search. Technique list: {listed}.", sentence, RuleDraft)
     if value and value.query.strip() and value.group_by in GROUPS and value.severity in ("low", "medium", "high", "critical"):
-        return {"name": value.name[:80], "query": value.query, "group_by": value.group_by, "threshold": min(max(_written_limit(low) or value.threshold, 1), 1000),
+        name = value.name.strip() if " " in value.name.strip() else sentence.strip().rstrip(".").capitalize()  # small models answer "file_access"
+        return {"name": name[:80], "query": value.query, "group_by": value.group_by, "threshold": min(max(_written_limit(low) or value.threshold, 1), 1000),
                 "window_minutes": min(max(_written_minutes(low) or value.window_minutes, 1), 1440), "severity": value.severity,
-                "technique": value.technique if value.technique in known else _technique(value.query), "by": by, "fallback": False, "note": ""}
+                "technique": _technique(value.query) or (value.technique if value.technique in known else None), "by": by, "fallback": False, "note": ""}
     query, _, _ = _plain_query(db, workspace_id, sentence)
     if not query:
         raise DomainError(422, "not_understood", "I could not find anything to count in that. Try: more than 5 failed sign-ins from one address in 10 minutes.")

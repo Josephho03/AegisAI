@@ -7,13 +7,14 @@ from datetime import timedelta
 import pytest
 from conftest import Api, approve_and_run, start
 from sqlalchemy import select
-from test_real_systems import Computer
+from test_real_systems import Computer, approve_inventory, report_inventory
 
 from app.ai import providers
-from app.ai.assist import RuleDraft, SearchDraft
+from app.ai.assist import RuleDraft, SearchDraft, _tidy
 from app.ai.providers import Result
 from app.detection.attack import DETECTORS, catalogue, technique
 from app.evaluation.real_logs import timeline
+from app.hunting.query import LAB_EVENTS, LIVE_EVENTS
 from app.models import Event, Execution, Incident
 from app.util import utcnow
 
@@ -236,6 +237,41 @@ def test_a_models_search_is_tidied_or_refused(written, kept):
     providers.override = Model(SearchDraft(query=written, hours=24))
     got = Api("analyst").post("/hunt/draft", {"text": "failed logins"}).json()
     assert (got["query"], got["fallback"]) == ((kept, False) if kept else ("type:auth outcome:failure", True))
+
+
+@pytest.mark.parametrize(("space", "written", "kept"), [
+    ("ws-lab", "type:file_access action:read outcome:failure path:payroll", "type:file_access action:read outcome:denied path:payroll"),
+    ("ws-lab", 'type:integrity action:modified outcome:match asset:"sample portal"', 'type:integrity outcome:mismatch asset:"sample portal"'),
+    ("ws-live", "type:account_added action:account_added outcome:success account:admin", "type:inventory action:account_added outcome:mismatch"),
+    ("ws-live", "type:integrity action:deleted outcome:failure -path:cache", "type:integrity action:deleted outcome:mismatch -path:cache"),
+    ("ws-lab", "type:auth outcome:success -account:root", "type:auth outcome:success -account:root")])
+def test_a_models_impossible_combination_is_repaired(space, written, kept):
+    """The first three were written by a real model. None of them could ever have matched an event."""
+    assert _tidy(written, space == "ws-lab") == kept
+
+
+def test_every_recorded_event_is_in_the_list_the_model_is_held_to(lab, db, tmp_path):
+    api = Api("responder")
+    for scenario in ("LAB-04", "LAB-05"):
+        start(api, scenario)
+    pc = Computer(tmp_path)
+    file, report = pc.folder / "a.txt", pc.report
+    file.write_text("1")
+    report()
+    pc.approve_all()
+    report_inventory(pc)
+    approve_inventory(pc)
+    report_inventory(pc, accounts=["me", "intruder"])
+    pc.signins((5, "root", "failure", True))
+    for text in ("2", "1", None):
+        file.write_text(text) if text else file.unlink()
+        report()
+    (pc.folder / "b.txt").write_text("new")
+    report()
+    seen = {(e.workspace_id, e.event_type, e.action, e.outcome) for e in db.scalars(select(Event))}
+    assert {space for space, *_ in seen} == {"ws-lab", "ws-live"} and len(seen) > 8
+    for space, kind, action, outcome in seen:
+        assert outcome in (LAB_EVENTS if space == "ws-lab" else LIVE_EVENTS)[kind][action], (space, kind, action, outcome)
 
 
 def test_similar_incidents_say_why():
