@@ -45,20 +45,18 @@ jobs:
       - run: npm ci && npx playwright install --with-deps chromium && npm test
         working-directory: e2e
       - name: A backup can be made and put back
-        id: backup
-        continue-on-error: true
         run: |
           ask() { docker compose exec -T postgres psql -U aegis -d aegis -tAc "$1"; }
           before=$(ask "SELECT count(*) FROM incidents"); test "$before" -gt 0
           python3 scripts/backup.py
-          ask "UPDATE incidents SET title = 'lost'"
+          ask "UPDATE incidents SET title = 'lost'"; ask "CREATE TABLE from_a_newer_version (id int)"
           echo RESTORE | python3 scripts/backup.py --restore backups/*.dump
           timeout 120 sh -c 'until curl -fs http://localhost:8080/api/health; do sleep 2; done'
           test "$(ask "SELECT count(*) FROM incidents WHERE title <> 'lost'")" = "$before"
+          test "$(ask "SELECT to_regclass('from_a_newer_version') IS NULL")" = t
+          test "$(ls backups/*.dump | wc -l)" = 2
           echo "All $before incidents are back."
       - name: After Docker restarts, as after a reboot, everything comes back by itself
-        id: reboot
-        continue-on-error: true
         run: |
           sudo systemctl restart docker
           timeout 150 sh -c 'until curl -fs http://localhost:8080/api/health; do sleep 2; done'

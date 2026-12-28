@@ -118,6 +118,19 @@ def test_windows_hiding_its_log_is_never_read_as_a_quiet_day():
     assert quiet.index("NoMatchingEventsFound") < quiet.index("-MaxEvents 1;'[]'")  # one record must be readable before it says "nothing"
 
 
+def test_windows_hiding_its_log_says_what_to_do(monkeypatch):
+    words = iter(["hidden", "The service is not running"])
+
+    def refuse(_):
+        raise OSError(next(words))
+    monkeypatch.setattr(sensor_module.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(sensor_module, "_run", refuse)
+    reader = sensor_module.SignIns(None, utcnow())
+    for shown in ("Run as administrator", "The service is not running"):
+        assert reader.read() == [] and shown in reader.error and "hidden" not in reader.error
+    assert len(sensor_module._WIN_HIDDEN) < 200  # the page shows it whole
+
+
 # ---- the real program, as its owner starts it ----------------------------------------------------------
 
 class FakeServer(BaseHTTPRequestHandler):
@@ -343,6 +356,18 @@ def test_setup_adds_what_is_new_and_keeps_what_is_yours(tmp_path):
     assert "AEGIS_SECRET_KEY" in said and text.startswith("POSTGRES_PASSWORD=mine\nWEB_PORT=9999\n") and "# Keep it." in text
     assert len(next(x for x in text.splitlines() if x.startswith("AEGIS_SECRET_KEY=")).partition("=")[2]) > 30 and "mine" not in said
     assert "up to date" in setup.main(tmp_path)
+
+
+def test_two_backups_in_the_same_second_are_two_files(tmp_path, monkeypatch):
+    """The copy made before a restore once took the name of the backup that was being restored, and replaced it."""
+    backup, made = script("backup"), iter([b"PGDMP first", b"PGDMP second", b"PGDMP third"])
+    monkeypatch.setattr(backup, "ROOT", tmp_path)
+    monkeypatch.setattr(backup.time, "strftime", lambda _: "2026-01-01-000000")
+    monkeypatch.setattr(backup, "compose", lambda *_, stdout: stdout.write(next(made)) and 0)
+    for note in ("", "", "-before-restore"):
+        backup.save(note)
+    assert {p.name: p.read_bytes()[6:] for p in (tmp_path / "backups").iterdir()} == {
+        "aegis-2026-01-01-000000.dump": b"first", "aegis-2026-01-01-000000-2.dump": b"second", "aegis-2026-01-01-000000-before-restore.dump": b"third"}
 
 
 def test_a_restore_refuses_a_file_that_is_no_backup(tmp_path):

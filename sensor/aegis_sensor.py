@@ -116,11 +116,16 @@ def parse_syslog(lines, now: datetime) -> list[dict]:
 # Logon types a person causes: console, network, unlock, remote desktop, cached. Services are left out.
 _WIN_TYPES = {2: "console", 3: "network", 7: "unlock", 10: "remote desktop", 11: "console"}
 _WIN_SYSTEM = re.compile(r"^(SYSTEM|LOCAL SERVICE|NETWORK SERVICE|ANONYMOUS LOGON|DWM-\d+|UMFD-\d+|-|.*\$)$", re.I)
+_WIN_HIDDEN = ("Windows hides its sign-in records from ordinary programs. Run the sensor once with --install in a PowerShell opened with "
+               "'Run as administrator', then restart the computer.")
 _WIN_SCRIPT = (
     "$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
-    "try{$e=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625;StartTime=[datetime]::Parse('%s').ToLocalTime()} -MaxEvents 2000}"
+    "try{try{$e=Get-WinEvent -FilterHashtable @{LogName='Security';Id=4624,4625;StartTime=[datetime]::Parse('%s').ToLocalTime()} -MaxEvents 2000}"
     # Without administrator rights Windows can answer "nothing found" instead of "not allowed", so reading one record has to work too.
-    "catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$null=Get-WinEvent -LogName Security -MaxEvents 1;'[]';exit 0};throw};"
+    "catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$null=Get-WinEvent -LogName Security -MaxEvents 1;'[]';exit 0};throw}}"
+    # Windows words this refusal differently in every language, so ask who is reading: administrators (544) and Event Log Readers (573) may.
+    "catch{$w=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent();"
+    "if(!(@('S-1-5-32-544','S-1-5-32-573')|Where-Object{$w.IsInRole([Security.Principal.SecurityIdentifier]$_)})){[Console]::Error.WriteLine('hidden');exit 5};throw};"
     "$o=@($e|ForEach-Object{$x=[xml]$_.ToXml();$d=@{};$x.Event.EventData.Data|ForEach-Object{$d[$_.Name]=$_.'#text'};"
     "@{r=$_.RecordId;id=$_.Id;t=$_.TimeCreated.ToUniversalTime().ToString('o');u=$d.TargetUserName;ip=$d.IpAddress;lt=$d.LogonType}});"
     "ConvertTo-Json -Compress -InputObject $o")
@@ -177,7 +182,10 @@ class SignIns:
         system = platform.system()
         if system == "Windows":
             self.name = "Windows Security log"
-            text = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _WIN_SCRIPT % self.since.strftime("%Y-%m-%dT%H:%M:%SZ")])
+            try:
+                text = _run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _WIN_SCRIPT % self.since.strftime("%Y-%m-%dT%H:%M:%SZ")])
+            except OSError as err:
+                raise OSError(_WIN_HIDDEN if str(err) == "hidden" else str(err)) from None
             return parse_windows(json.loads(text or "[]"))
         if system == "Darwin":
             self.name = "macOS unified log (SSH)"
@@ -904,9 +912,6 @@ def main() -> None:
                     say(f"First report sent, files seen: {len(watcher.known)}. Approve them in AegisAI under My systems.")
                     if signins.error:
                         say(f"Sign-ins cannot be read: {signins.error}")
-                        if platform.system() == "Windows":
-                            say("Windows hides its sign-in records from ordinary programs. To let your account read them, run this script once with --install "
-                                "in a PowerShell opened with 'Run as administrator', then restart the computer.")
                 elif changed:
                     say(f"Changed files reported: {len(changed)}.")
                 state["since"] = signins.since.isoformat()

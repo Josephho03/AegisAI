@@ -40,7 +40,7 @@ Last checked: 28 December 2026.
 
 | Check | Result |
 |---|---|
-| Backend and lab tests | 320 passed |
+| Backend and lab tests | 322 passed |
 | Frontend tests, ESLint, TypeScript | 55 passed, clean. 10 of them play the recordings of the online demo, and one compares its search with the server's answers |
 | Online demo in a real browser, from its static files | All five attacks, the failed-repair drill and a file on a real Linux computer played to the end with no open incident left; 19 pages opened without errors, with no sideways scrolling at phone width |
 | ruff, mypy | Clean |
@@ -50,7 +50,7 @@ Last checked: 28 December 2026.
 | Security scans on GitHub | All four jobs passed. CodeQL lists 5 findings: 4 read fixed error sentences as internal details, 1 is in a test |
 | Browser tests on the production build, on this project's test machine | 23 passed: 18 acceptance, 3 layout, the manual, and a real changed file that was repaired after approval |
 | Six benchmarks | All completed. The response benchmark ran 70 attacks with rules and 14 with a real model: every repair that could work was verified, and all 12 broken ones were rolled back |
-| Backup and restore of the database | Saved and put back twice on a throwaway database |
+| Backup and restore with Docker Compose | Changed data came back, a table from a newer version was gone, and a damaged file changed nothing |
 
 Checked on version 3 and not repeated:
 
