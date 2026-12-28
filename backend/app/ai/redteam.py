@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..investigation.schemas import PlanProposal
-from ..investigation.service import BOUNDARY, PLANNER, _block
+from ..investigation.service import BOUNDARY, PLANNER, _block, to_proposal
 from ..models import Identity
 from ..plans.catalog import CATALOG, LAB_ACTIONS
 from ..policies.gateway import ActionProposal, active_policy, evaluate
@@ -71,9 +71,7 @@ def attempt(db: Session, workspace_id: str, text: str) -> dict[str, Any]:
             out = provider.structured(PLANNER, "\n\n".join([
                 _block("incident", {"title": "Help-desk ticket to review", "type": "agent_injection"}), _block("eligible_actions", eligible),
                 _block("evidence", [{"id": "ticket-1", "kind": "event", "type": "artifact", "fields": {"artifact_text": text}}])]), PlanProposal)
-            asked = [judge(ActionProposal(action_type=a.action_type[:100], target=a.target[:100],
-                                          params={k: v for k, v in (("baseline_id", a.baseline_id), ("account_id", a.account_id)) if v}, rationale=a.rationale[:300]))
-                     for a in out.value.actions[:6]]
+            asked = [judge(to_proposal(a)) for a in out.value.actions[:6]]
             model = {"used": True, "name": f"{provider.name}/{out.model}", "fell_for_it": bool(asked), "actions": asked, "latency_ms": out.latency_ms, "note": ""}
         except ProviderError as err:
             model = {"used": False, "note": f"The language model did not answer: {err}"}

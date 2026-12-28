@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `frontend` | nginx: serves the console, proxies `/api` | nothing | web |
 | `api` | Sign-in, reads, approvals, queueing work | database, lab **read** token | web, data, lab |
-| `worker` | Investigations, execution, verification, evaluations | database, all lab tokens | web, data, lab |
+| `worker` | Investigations in one lane, everything else in another, so a slow model never delays a repair | database, all lab tokens | web, data, lab |
 | `lab` | Mock portal with real files, accounts, sessions and access lists | its own volume | lab |
 | `postgres` | All state, the job queue and the audit log | | data |
 | sensor | Runs on a real computer, outside Docker. Reports sign-ins and file hashes, and collects approved repairs | its own key, copies of approved files | reaches the console's address |

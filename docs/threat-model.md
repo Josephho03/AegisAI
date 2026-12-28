@@ -36,6 +36,9 @@ Lab files, accounts and access lists; watched files on real computers; the right
 | One person approving a dangerous action alone | Actions can be set to need two different people | `test_company.py` |
 | Someone leaves the team | Turning off an account ends its sessions at once | `test_company.py` |
 | Alert webhook leaks details | The address must be https and is set in `.env`, not in the console; the message has no evidence or file contents | `test_company.py` |
+| A slow or stuck AI model blocks a repair | Model work has its own worker lane, a length limit and a time limit; if someone acted meanwhile, its answer is dropped | `test_ai.py` |
+| The model leaves out half of a repair | Missing runbook steps are added under the runbook's name; each still needs approval | `test_ai.py` |
+| Known holes in packages and images | pip-audit, npm audit, Trivy and CodeQL on every push and every week | `security.yml` |
 | Poisoned model file | SHA-256 checked against the manifest before loading | `test_ai.py` |
 | Secrets sent to a provider | Redaction, explicit opt-in, keys stay on the server | `test_ai.py` |
 

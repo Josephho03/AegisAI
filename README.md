@@ -81,6 +81,14 @@ The [sensor](sensor/aegis_sensor.py) is one Python file with no dependencies, so
 
 To see sign-ins, start the sensor with `sudo` on Linux, or in a terminal opened with *Run as administrator* on Windows. It runs until you close that window. The console listens on your own machine only, so by default it watches the computer it runs on. To watch others, first put it behind HTTPS (see *Not implemented*).
 
+**Not sure it works on your computer?** With AegisAI running, this checks everything with a few throwaway test files and tells you what passed. It leaves your own files alone:
+
+```bash
+python3 scripts/check_sensor.py
+```
+
+GitHub runs the same check on real Windows, Mac and Linux machines for every change to this repository.
+
 **GitHub.** Public repositories work as they are. To check private settings too, put a read-only fine-grained token in `AEGIS_GITHUB_TOKEN` in `.env`.
 
 **Before you rely on it:** the demo accounts share one password. Change it for each account in Settings. Or, before the first start, set `AEGIS_DEMO_MODE=false` so they are never created, and make your own account:
@@ -125,7 +133,7 @@ A timed walkthrough for interviews is in [docs/demo-script.md](docs/demo-script.
 | **Similar incidents** | Past cases like this one, why they match and how long they took |
 | **Team** | One account per person, temporary passwords that must be replaced, two-step sign-in, a list of signed-in devices |
 | **Policies** | Choose actions that need **two different people** |
-| **Alerts** | Sends serious incidents to Slack, Discord or another https webhook, without the evidence. Set `AEGIS_ALERT_WEBHOOK_URL` in `.env` |
+| **Alerts** | Sends serious incidents to Slack, Discord or another https webhook, without the evidence. Run `python3 scripts/connect_alerts.py` and paste the webhook address |
 
 | Live wall replaying real attacks | Hunt |
 |---|---|
@@ -175,10 +183,21 @@ More detail: [architecture](docs/architecture.md), [threat model](docs/threat-mo
 | A computer's own normal | Distance from its own past sign-in activity (median and spread) | Same |
 | Drift monitor | Compares live activity with the training data | Same |
 
-It runs fully offline by default. To add a language model, edit `.env` and run `docker compose up -d` again:
+It runs fully offline by default. There are two ways to add a language model:
 
-- **Local (Ollama):** `AEGIS_AI_PROVIDER=ollama` and pull the model named in `AEGIS_AI_MODEL` (default `llama3.1:8b`).
-- **Claude API:** `AEGIS_AI_PROVIDER=anthropic`, `AEGIS_AI_ALLOW_EXTERNAL=true` and `ANTHROPIC_API_KEY`. This sends synthetic lab text to an outside service, so it needs both settings.
+**Free, on your own computer.** Install [Ollama](https://ollama.com/download), open it, then run these. The first command downloads Qwen3 4B (about 2.5 GB), asks it a test question, tells you how fast your computer is and turns it on:
+
+```bash
+python3 scripts/connect_ai.py
+```
+
+```bash
+docker compose up -d
+```
+
+Without a graphics card, expect one to two minutes for an investigation. Nothing else waits: approved repairs run in a separate lane. On Linux, Ollama must also accept connections from containers: set `OLLAMA_HOST=0.0.0.0` for its service and block port 11434 in your firewall.
+
+**Claude API, paid per use.** In `.env`, set `AEGIS_AI_PROVIDER=anthropic`, `AEGIS_AI_ALLOW_EXTERNAL=true` and `ANTHROPIC_API_KEY`. This sends synthetic lab text to an outside service, so it needs both settings.
 
 **Real data stays away from outside AI providers.** On My systems a cloud model is not used unless you also set `AEGIS_AI_ALLOW_LIVE_DATA=true`. A local Ollama model never sends data out.
 
@@ -223,7 +242,6 @@ What these numbers do not say:
 - The labeled data is synthetic. The supervised models look strong partly because their training labels come from the same generator.
 - Roughly half of the live pipeline's alerts are false alarms on this data.
 - The injection classifier caught every attack in its small test, but also flagged 36% of harmless texts. It only warns. Safety does not depend on it.
-- No language model was connected when these were recorded, so its quality has **not** been measured.
 
 Method and commands: [docs/evaluation-methodology.md](docs/evaluation-methodology.md).
 

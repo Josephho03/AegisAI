@@ -39,10 +39,13 @@ x-worker-env: &worker-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    build: ./db
+    image: aegis-db
     environment: { POSTGRES_USER: aegis, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?run make setup}", POSTGRES_DB: aegis }
     volumes: ["pgdata:/var/lib/postgresql/data"]
     networks: [data]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U aegis -d aegis"], interval: 3s, timeout: 3s, retries: 20 }
 
   lab:

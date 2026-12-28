@@ -10,30 +10,34 @@ def _most(n: int) -> Any:
     return Field(json_schema_extra={"maxItems": n})
 
 
+def _short(n: int) -> Any:
+    return Field(json_schema_extra={"maxLength": n})
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class CitedFact(_Strict):
-    text: str
+    text: str = _short(300)
     evidence_ids: list[str] = _most(3)
 
 
 class Hypothesis(_Strict):
-    text: str
+    text: str = _short(300)
     evidence_ids: list[str] = _most(3)
     confidence: Literal["low", "medium", "high"]
-    ambiguity: str
+    ambiguity: str = _short(300)
 
 
 class Recommendation(_Strict):
-    text: str
+    text: str = _short(300)
     runbook_passage_id: str
-    expected_verification: str
+    expected_verification: str = _short(300)
 
 
 class Investigation(_Strict):
-    summary: str
+    summary: str = _short(600)
     observed_facts: list[CitedFact] = _most(4)
     hypotheses: list[Hypothesis] = _most(2)
     missing_evidence: list[str] = _most(3)
@@ -45,7 +49,7 @@ class ProposedAction(_Strict):
     target: str
     baseline_id: str | None
     account_id: str | None
-    rationale: str
+    rationale: str = _short(200)
 
 
 class PlanProposal(_Strict):

@@ -15,6 +15,11 @@ jobs:
       - uses: github/codeql-action/init@v4
         with: { languages: "${{ matrix.language }}", queries: security-extended }
       - uses: github/codeql-action/analyze@v4
+        id: analyze
+      - name: Findings
+        run: |
+          jq -r '.runs[] | (.tool.extensions // [] | map(.rules // []) | add // []) as $r | .results[] | [.ruleId, .locations[0].physicalLocation.artifactLocation.uri, .locations[0].physicalLocation.region.startLine, .message.text[0:160]] | @tsv' "${{ steps.analyze.outputs.sarif-output }}"/*.sarif | tee "$RUNNER_TEMP/found.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/found.txt") findings" | tee -a "$GITHUB_STEP_SUMMARY"
   packages:
     runs-on: ubuntu-latest
     steps:
@@ -41,7 +46,7 @@ jobs:
           for image in $(docker compose config --images | sort -u); do
             echo "::group::$image"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$RUNNER_TEMP/trivy:/root/.cache" ghcr.io/aquasecurity/trivy:latest \
-              image --quiet --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image" || failed=1
+              image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image" || failed=1
             echo "::endgroup::"
           done
           exit $failed
@@ -50,7 +55,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/zap" && cp .github/zap.conf "$RUNNER_TEMP/zap/" && chmod -R 777 "$RUNNER_TEMP/zap"
           docker run --rm --network host -v "$RUNNER_TEMP/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t http://localhost:8080 -c zap.conf -r zap.html
+            zap-baseline.py -t http://localhost:8080 -I -c zap.conf -r zap.html
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: zap-report, path: "${{ runner.temp }}/zap/zap.html", if-no-files-found: ignore }

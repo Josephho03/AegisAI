@@ -83,7 +83,9 @@ def run_investigation(db: Session, incident: Incident, actor: Actor) -> None:
 def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool = False) -> ResponsePlan | None:
     if incident.status != "INVESTIGATING":
         transition(db, incident, "INVESTIGATING", actor, "Planning again")
-    proposals, origin, who = runbook_proposals(incident), "runbook", "runbook"
+    runbook = runbook_proposals(incident)
+    proposals, origin, who = runbook, "runbook", "runbook"
+    extra: list[tuple[ActionProposal, str]] = []
     if incident.mode == "ai_assisted" and not force_runbook:
         db.commit()  # nothing stays locked while the model thinks
         suggested = propose(db, incident)
@@ -91,6 +93,8 @@ def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool
             usable = [p for p in suggested[0] if {"action_type": p.action_type, "target": p.target, "params": p.params} in incident.task_scope]
             if usable or not incident.task_scope:
                 (proposals, who), origin = suggested, "ai"
+                # A half-finished repair helps nobody: steps the model left out are added from the runbook, under its name.
+                extra = [(p, "runbook") for p in runbook if not any((p.action_type, p.target, p.params) == (u.action_type, u.target, u.params) for u in usable)]
             else:
                 activity(db, incident.workspace_id, "plan", "The model proposed nothing usable; using the runbook",
                          incident.id, incident.lab_run_id)
@@ -98,7 +102,7 @@ def make_plan(db: Session, incident: Incident, actor: Actor, force_runbook: bool
     if incident.status != "INVESTIGATING":  # dismissed, reset or planned by hand while the model was thinking
         db.rollback()
         return None
-    plan = create_plan(db, incident, actor, proposals, origin, who, drill_proposals(db, incident))
+    plan = create_plan(db, incident, actor, proposals, origin, who, extra + drill_proposals(db, incident))
     db.commit()
     if incident.status == "PLAN_READY" and not incident.task_scope:
         verify_containment(db, incident)

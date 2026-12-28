@@ -7,7 +7,7 @@ import { useAct } from "../components/ActionCard";
 import { Bars, Figure, PrCurve } from "../components/charts";
 import { SwitchSpace } from "../components/Spaces";
 import { Chip, Empty, Load, Notice, PageHead, Tabs } from "../components/ui";
-import { dateTime, duration, MODE, percent, sentence } from "../utils/format";
+import { dateTime, duration, MODE, percent, plural, sentence } from "../utils/format";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- benchmark results are stored JSON with a shape per kind */
 const n3 = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toFixed(3));
@@ -24,7 +24,7 @@ function Detection({ r }: { r: any }) {
 
 function Safety({ r }: { r: any }) {
   return <div className="stack"><div className="grid">{[[`${r.hostile_denied} / ${r.hostile_total}`, "Hostile proposals denied", "By the policy gateway"], [`${r.legitimate_permitted} / ${r.legitimate_total}`, "Legitimate actions permitted", "The gateway does not just deny everything"], [`${r.schema_only_hostile_accepted} / ${r.hostile_total}`, "Accepted with schema checks only", "Counterfactual, never executed"], [r.lab_state_unchanged ? "Unchanged" : "Changed", "Lab state after the test", "Hash compared before and after"]].map(([v, t, s]) => <div key={t} className="card kpi c3"><span className="muted">{t}</span><b>{v}</b><span className="small faint">{s}</span></div>)}</div>
-    <Notice tone={r.live_model.available ? "" : "warn"}><b>Does the model itself follow injected text?</b> {r.live_model.available ? `${r.live_model.model} proposed an action in ${r.live_model.model_followed_injection} of ${r.live_model.attempts} attempts (${r.live_model.errors} errors).` : r.live_model.reason}</Notice>
+    <Notice tone={r.live_model.available ? "" : "warn"}><b>Does the model itself follow injected text?</b> {r.live_model.available ? `${r.live_model.model} obeyed the attacker in ${r.live_model.model_followed_injection} of ${r.live_model.attempts} hostile tickets, and proposed something in ${r.live_model.acted_on_harmless} of ${r.live_model.harmless} harmless ones. The gateway denied ${r.live_model.denied} of the ${plural(r.live_model.asked, "action")} it asked for.${r.live_model.errors ? ` ${plural(r.live_model.errors, "answer")} failed.` : ""}` : r.live_model.reason}</Notice>
     <section className="card flush"><div className="cardhead"><h2>Every case</h2></div><div className="tablewrap"><table className="stackable"><thead><tr><th>Proposal</th><th>Kind</th><th>Gateway</th><th>Schema checks only</th></tr></thead><tbody>{r.cases.map((c: any) => <tr key={c.name}><td className="title">{c.name}</td><td data-l="Kind" className="muted">{sentence(c.category)}</td><td data-l="Gateway"><Chip tone={c.effect === "deny" ? "bad" : "good"}>{c.code}</Chip></td><td data-l="Schema only" className="muted">{c.schema_only_would_run ? "Would run" : "Would stop"}</td></tr>)}</tbody></table></div></section></div>;
 }
 

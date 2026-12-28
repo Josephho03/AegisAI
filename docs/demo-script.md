@@ -37,6 +37,8 @@ Plan, incident, policy version, expiry, action, target, parameters and lab state
 
 **Tell me about a bug.**
 - *Lab race.* Reads shared one SQLite connection without the lock that writes used. Under load one crashed. A stress test failed before the fix and passes after it.
+- *Rules cut off in silence.* Ollama reads only the newest 4,096 tokens unless told otherwise, and drops the beginning, where my safety rules were. No error appears. Tests with a stand-in model could never have found it. Now the app asks for enough room and puts the rules last.
+- *Slow model, stuck repair.* The first real model needed two minutes per incident. My limit was 60 seconds, and an approved repair would have waited behind it. Model work now has its own lane.
 - *Drift alarm.* The monitor reported that live data had shifted. The model was fine: my seeder had put every read on one document. The monitor caught a data bug.
 - *Flattering metric.* The dashboard showed 100% recovery right after a failed fix, because dismissed incidents were left out. Now anything acted on counts.
 

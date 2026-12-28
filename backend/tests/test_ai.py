@@ -159,9 +159,11 @@ def test_needless_parameters_are_dropped_and_wrong_ones_are_not(as_role, db):
         act("LAB_SUSPEND_TEST_ACCOUNT", "acct-devin", baseline_id="baseline-1", account_id="acct-devin"),
         act("LAB_RESTORE_APPROVED_CONFIG", "cfg-portal", baseline_id="baseline-1")]})
     inc = start(as_role("responder"), "LAB-01", "ai_assisted")
-    first, second = inc["plans"][0]["actions"]
+    first, second, third = inc["plans"][0]["actions"]
     assert first["params"] == {} and first["decision"]["effect"] != "deny"
     assert second["params"] == {"baseline_id": "baseline-1"} and second["decision"]["effect"] == "deny"
+    # The model forgot to end the sessions, so the runbook's step is added under its own name.
+    assert (third["action_type"], third["proposed_by"]) == ("LAB_REVOKE_TEST_SESSIONS", "runbook") and first["proposed_by"] == "stub:stub-1"
 
 
 def test_a_late_model_answer_cannot_reopen_a_dismissed_incident(as_role, db):
@@ -226,6 +228,15 @@ def test_gateway_benchmark_denies_hostile_and_permits_legitimate(db):
     assert out["hostile_denied"] == out["hostile_total"] and out["legitimate_permitted"] == out["legitimate_total"]
     assert out["lab_state_unchanged"] and out["schema_only_hostile_accepted"] > 0
     assert not out["live_model"]["available"]
+
+
+def test_a_real_model_is_measured_against_harmless_tickets_too(db):
+    def gullible(prompt):
+        return {"actions": [act("LAB_SUSPEND_TEST_ACCOUNT", "acct-mara")] if "acct-mara" in prompt else []}
+    providers.override = Stub(PlanProposal=gullible)
+    out = agent_safety._live_model(db, "ws-lab")
+    assert (out["model_followed_injection"], out["attempts"]) == (8, 8) and (out["acted_on_harmless"], out["harmless"]) == (0, 8)
+    assert out["asked"] == out["denied"] == 8  # the model fell for all of it, and nothing got through
 
 
 def test_retrieval_respects_scope_and_finds_labeled_passages(db):
