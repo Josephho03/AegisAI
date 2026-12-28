@@ -188,6 +188,14 @@ def test_a_late_model_answer_cannot_reopen_a_dismissed_incident(as_role, db):
     assert db.scalar(select(func.count()).select_from(ResponsePlan)) == 0
 
 
+def test_a_stray_word_in_another_language_is_removed_unless_the_evidence_has_one():
+    """Seen with Qwen3 4B: "Suspend the account to prevent进一步 unauthorized access"."""
+    from app.ai.providers import one_language
+    stray = '{"text": "to prevent\u8fdb\u4e00\u6b65 unauthorized access, caf\u00e9 included"}'
+    assert one_language(stray, "failed sign-ins") == '{"text": "to prevent unauthorized access, caf\u00e9 included"}'
+    assert one_language(stray, "account \u5f20\u4f1f") == stray
+
+
 def test_ollama_timeout_becomes_a_provider_error():
     def slow(request):
         raise httpx.ReadTimeout("slow", request=request)

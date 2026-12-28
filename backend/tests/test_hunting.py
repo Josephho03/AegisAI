@@ -222,7 +222,7 @@ def test_numbers_in_the_sentence_beat_the_models_numbers():
     api = Api("analyst")
     providers.override = Model(SearchDraft(query="type:auth", hours=2))
     assert api.post("/hunt/draft", {"text": "failed logins in the last 2 days"}).json()["hours"] == 48
-    assert api.post("/hunt/draft", {"text": "failed logins"}).json()["hours"] == 2  # nothing written, so the model's choice stands
+    assert api.post("/hunt/draft", {"text": "failed logins"}).json()["hours"] == 24  # nothing written: a day at least
     providers.override = Model(RuleDraft(name="x", query="type:auth", group_by="ip", threshold=5, window_minutes=2, severity="high", technique=None))
     got = api.post("/rules/draft", {"text": "more than 5 failed logins from one address in 2 hours"}).json()
     assert (got["threshold"], got["window_minutes"], got["fallback"]) == (6, 120, False)

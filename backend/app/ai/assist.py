@@ -174,9 +174,10 @@ def draft_search(db: Session, workspace_id: str, lab: bool, sentence: str) -> di
     fields = "; ".join(f"{k} ({v})" for k, v in FIELDS.items())
     value, by, error = _ask(db, lab, SYSTEM.format(fields=fields), sentence, SearchDraft)
     query, hours, _ = _plain_query(db, workspace_id, sentence)
+    # No time written: look back a day at least, because a model that picks one hour hides what is there.
     # A search without a single field only repeats the sentence, and would find nothing.
     if value and value.query.strip() and (not query or any(t.field for t in parse(value.query))):
-        return {"query": value.query, "hours": min(max(_written_hours(sentence.lower()) or value.hours, 1), 2160), "by": by, "fallback": False, "note": ""}
+        return {"query": value.query, "hours": min(_written_hours(sentence.lower()) or max(value.hours, 24), 2160), "by": by, "fallback": False, "note": ""}
     if not query:
         raise DomainError(422, "not_understood", "I could not find anything to search for in that. Try words such as failed sign-ins, changed files or an address.")
     return {"query": query, "hours": hours, "by": "word matching", "fallback": True, "note": error}
