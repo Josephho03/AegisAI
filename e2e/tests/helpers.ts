@@ -43,7 +43,7 @@ export const lab = async (page: Page) => (await get(page.request, "/lab/scenario
 
 export async function resetLab(page: Page) {
   await page.goto("/lab");
-  await page.getByRole("button", { name: "Reset lab" }).click();
+  await page.getByRole("button", { name: "Reset lab" }).first().click(); // a second one appears beside an attack that is not ready
   await page.getByRole("dialog").getByRole("button", { name: "Reset lab" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 }
