@@ -283,11 +283,11 @@ def test_a_private_file_does_not_come_back_readable_by_everyone(pc, remembered):
 def test_a_mac_that_logs_no_sign_ins_says_so(monkeypatch):
     """Seen on a real Mac (Darwin 25): sshd ran and refused twelve passwords, and only system libraries wrote to the log."""
     def line(sender, text):
-        return json.dumps({"timestamp": "2026-12-28 02:42:52.176000+0000", "eventMessage": text, "senderImagePath": sender})
+        return json.dumps({"timestamp": utcnow().strftime("%Y-%m-%d %H:%M:%S.%f+0000"), "eventMessage": text, "senderImagePath": sender})
     log = [line("/usr/lib/pam/pam_opendirectory.so.2", "in pam_sm_authenticate(): OpenDirectory - Unable to get user record.")]
     monkeypatch.setattr(sensor_module.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(sensor_module, "_run", lambda _: "\n".join(log))
-    reader = sensor_module.SignIns(None, datetime(2026, 12, 28, 2, 40, tzinfo=UTC))
+    reader = sensor_module.SignIns(None, utcnow() - timedelta(hours=1))
     assert reader.read() == [] and "does not write SSH sign-ins" in reader.error
     log.append(line("/usr/libexec/sshd-session", "Failed password for invalid user bob from 203.0.113.9 port 4022 ssh2"))
     assert [i["user"] for i in reader.read()] == ["bob"] and reader.error == ""
