@@ -1,8 +1,13 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+def _most(n: int) -> Any:
+    """Tells the model when to stop. An answer with more is still accepted, so this is no reason to fail."""
+    return Field(json_schema_extra={"maxItems": n})
 
 
 class _Strict(BaseModel):
@@ -11,12 +16,12 @@ class _Strict(BaseModel):
 
 class CitedFact(_Strict):
     text: str
-    evidence_ids: list[str]
+    evidence_ids: list[str] = _most(3)
 
 
 class Hypothesis(_Strict):
     text: str
-    evidence_ids: list[str]
+    evidence_ids: list[str] = _most(3)
     confidence: Literal["low", "medium", "high"]
     ambiguity: str
 
@@ -29,10 +34,10 @@ class Recommendation(_Strict):
 
 class Investigation(_Strict):
     summary: str
-    observed_facts: list[CitedFact]
-    hypotheses: list[Hypothesis]
-    missing_evidence: list[str]
-    recommendations: list[Recommendation]
+    observed_facts: list[CitedFact] = _most(4)
+    hypotheses: list[Hypothesis] = _most(2)
+    missing_evidence: list[str] = _most(3)
+    recommendations: list[Recommendation] = _most(3)
 
 
 class ProposedAction(_Strict):
@@ -44,10 +49,10 @@ class ProposedAction(_Strict):
 
 
 class PlanProposal(_Strict):
-    actions: list[ProposedAction]
+    actions: list[ProposedAction] = _most(6)
 
 
 class Answer(_Strict):
     answer: str
-    citations: list[str]
+    citations: list[str] = _most(4)
     limitations: str

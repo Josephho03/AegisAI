@@ -7,7 +7,7 @@ import type { Ev, Paged } from "../api/types";
 import { useCan, useLab } from "../app/session";
 import { useAct } from "../components/ActionCard";
 import { EventTimeline } from "../components/Evidence";
-import { Empty, Load, Modal, Notice, PageHead, Pager, Segmented } from "../components/ui";
+import { Empty, Load, Modal, Notice, PageHead, Pager, Segmented, Thinking } from "../components/ui";
 import { dateTime, sentence } from "../utils/format";
 
 type Facet = { value: string; label: string; count: number };
@@ -33,7 +33,7 @@ export function Hunt() {
       <div className="row between small"><span className="muted">{ask.data ? <>Written by {ask.data.by === "word matching" ? "word matching, not an AI model" : ask.data.by}. {ask.data.note} Check it before you rely on it.</> : <>Try: {examples.map((x, i) => <span key={x}>{i > 0 && ", "}<button type="button" className="linkish" onClick={() => setSaid(x)}>{x}</button></span>)}</>}</span>
         <span className="row tight"><button type="button" className="btn ghost sm" aria-expanded={help} onClick={() => setHelp(!help)}>How to write a search</button>{can && q && <button type="button" className="btn ghost sm" onClick={() => setNaming("")}><Bookmark size={14} aria-hidden />Save</button>}{write && q && <Link className="btn ghost sm" to={`/rules?new=${encodeURIComponent(q)}`}><BellPlus size={14} aria-hidden />Make it a rule</Link>}</span></div>
       {help && fields.data && <div className="helpbox"><p className="muted">Put a field, a colon and a value. A minus in front leaves things out, words on their own match any text, and words with spaces need quotes.</p><dl className="meta">{Object.entries(fields.data.fields).map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt className="mono">{k}:</dt><dd>{v}</dd></div>)}</dl></div>}
-      {(ask.error ?? found.error) && <Notice tone="bad">{(ask.error ?? found.error)?.message}</Notice>}</section>
+      {ask.isPending && <Thinking label="Writing the search…" />}{(ask.error ?? found.error) && <Notice tone="bad">{(ask.error ?? found.error)?.message}</Notice>}</section>
     {saved.data && saved.data.items.length > 0 && <div className="row tight saved" aria-label="Saved searches">{saved.data.items.map((s) => <span key={s.id} className="savedhunt"><button onClick={() => go({ q: s.query })} title={s.query}>{s.name}</button>{can && <button aria-label={`Delete ${s.name}`} onClick={() => act.mutate(() => post(`/hunts/${s.id}/delete`))}><Trash2 size={13} /></button>}</span>)}</div>}
     {!found.error && <Load q={found} height={420}>{(d) => { const max = Math.max(1, ...d.histogram.map((b) => b.events)), kinds = Object.entries(d.facets).filter(([, v]) => v.length); return <div className="grid" style={{ marginTop: 20 }}>
       <aside className="c3 stack facets" aria-label="Narrow the results">{kinds.map(([field, list]) => <section key={field}><h3>{field === "ip" ? "IP address" : sentence(field)}</h3><ul>{list.map((f) => <li key={f.value}><button onClick={() => add(field, f.label.includes(" ") || field === "account" || field === "asset" ? f.label : f.value)} title={`Only ${f.label}`}><i style={{ width: `${(f.count / Math.max(1, list[0]!.count)) * 100}%` }} /><span>{f.label}</span><b className="mono">{f.count}</b></button><button className="not" aria-label={`Leave out ${f.label}`} title="Leave out" onClick={() => add(field, f.label.includes(" ") || field === "account" || field === "asset" ? f.label : f.value, true)}>−</button></li>)}</ul></section>)}</aside>

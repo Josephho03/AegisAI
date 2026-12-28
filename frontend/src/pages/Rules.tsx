@@ -6,7 +6,7 @@ import { api, patch, post, query } from "../api/client";
 import type { Technique } from "../api/types";
 import { useCan, useLab } from "../app/session";
 import { useAct } from "../components/ActionCard";
-import { Chip, Empty, Load, Modal, Notice, PageHead, Severity, Tabs } from "../components/ui";
+import { Chip, Empty, Load, Modal, Notice, PageHead, Severity, Tabs, Thinking } from "../components/ui";
 import { age, dateTime, sentence } from "../utils/format";
 
 type BuiltIn = { id: string; title: string; kind: string; looks_for: string; misses: string; techniques: Technique[]; opens_incident: boolean; hits: number; last_hit: string | null };
@@ -27,7 +27,7 @@ function Editor({ data, start, id, onClose }: { data: Data; start: Body; id?: st
   const tested = test.data?.of === body ? test.data.result : undefined;
   return <Modal title={id ? "Edit rule" : "New detection rule"} wide onClose={onClose}>
     {!id && <form className="row describe" style={{ padding: 0 }} onSubmit={(e) => { e.preventDefault(); draft.mutate(); }}><Sparkles size={18} aria-hidden color="var(--accent)" /><input className="input" autoFocus aria-label="Describe the rule" placeholder="Alert me when one account fails to sign in more than 5 times in 10 minutes" value={said} maxLength={400} onChange={(e) => setSaid(e.target.value)} /><button className="btn" disabled={said.trim().length < 3 || draft.isPending}>{draft.isPending ? "Drafting…" : "Draft it"}</button></form>}
-    {draft.data && <p className="small muted">Drafted by {draft.data.by === "word matching" ? "word matching, not an AI model" : draft.data.by}. {draft.data.note} It is only a draft: you test it and you turn it on.</p>}{draft.error && <Notice tone="bad">{draft.error.message}</Notice>}
+    {draft.isPending && <Thinking label="Drafting the rule…" />}{draft.data && <p className="small muted">Drafted by {draft.data.by === "word matching" ? "word matching, not an AI model" : draft.data.by}. {draft.data.note} It is only a draft: you test it and you turn it on.</p>}{draft.error && <Notice tone="bad">{draft.error.message}</Notice>}
     <div className="grid" style={{ gap: 14 }}><label className="field c12"><span>Name</span><input className="input" value={r.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} /></label>
       <label className="field c12"><span>Events to count (same language as Hunt)</span><input className="input mono" spellCheck={false} placeholder="type:auth outcome:failure" value={r.query} maxLength={400} onChange={(e) => set({ query: e.target.value })} /></label>
       <label className="field c4 half"><span>At least this many</span><input className="input" type="number" min={1} max={1000} value={r.threshold} onChange={(e) => set({ threshold: Number(e.target.value) })} /></label><label className="field c4 half"><span>Within minutes</span><input className="input" type="number" min={1} max={1440} value={r.window_minutes} onChange={(e) => set({ window_minutes: Number(e.target.value) })} /></label>

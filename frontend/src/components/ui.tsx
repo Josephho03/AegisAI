@@ -33,6 +33,13 @@ export function Notice({ tone = "", children }: { tone?: "warn" | "bad" | "good"
   return <div className={`notice ${tone}`} role={tone === "bad" ? "alert" : undefined}>{children}</div>;
 }
 
+/** A model on this computer can need minutes, so the wait is counted and explained. */
+export function Thinking({ label }: { label: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => { const t = setInterval(() => setSeconds((s) => s + 1), 1000); return () => clearInterval(t); }, []);
+  return <p className="small muted thinking" role="status">{label}{seconds >= 3 && <span className="mono" aria-hidden> {seconds} s</span>}{seconds >= 8 && <> An AI model running on your own computer can take a few minutes.</>}</p>;
+}
+
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="empty"><h3>{title}</h3>{children && <div style={{ maxWidth: "56ch" }}>{children}</div>}</div>;
 }

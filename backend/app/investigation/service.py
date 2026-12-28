@@ -30,7 +30,7 @@ BOUNDARY = (
 INVESTIGATOR = (
     "You are the investigation step of a defensive security console. Explain one incident to a "
     "junior analyst in plain language. " + BOUNDARY + " Cite evidence ids exactly as given. Put only directly "
-    "observed things in observed_facts; interpretations go in hypotheses with an honest ambiguity. Recommendations "
+    "observed things in observed_facts and cite the one to three rows that show each; interpretations go in hypotheses with an honest ambiguity. Recommendations "
     "cite runbook passage ids. Say what evidence is missing. Be brief: a summary of two sentences, then at most four facts, two "
     "hypotheses, three missing items and three recommendations, each one short sentence. Keep ids out of the sentences.")
 
@@ -157,7 +157,9 @@ def propose(db: Session, incident: Incident) -> tuple[list[ActionProposal], str]
         return None
     proposals = []
     for a in out.value.actions[:8]:
-        params = {k: v for k, v in (("baseline_id", a.baseline_id), ("account_id", a.account_id)) if v}
+        # Small models fill in every field. A value that this action has no use for is dropped, never one that it takes.
+        spec = CATALOG.get(a.action_type)
+        params = {k: v for k, v in (("baseline_id", a.baseline_id), ("account_id", a.account_id)) if v and (spec is None or k in spec.params.model_fields)}
         proposals.append(ActionProposal(action_type=a.action_type[:100], target=a.target[:100], params=params,
                                         rationale=a.rationale[:1000]))
     return proposals, f"{provider.name}:{out.model}"

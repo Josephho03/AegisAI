@@ -27,4 +27,9 @@ for i in $(seq 12); do
   perl -e 'alarm 20; exec @ARGV' ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 \
       -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -o ConnectTimeout=5 aegis-nobody@127.0.0.1 true 2>&1 | tail -1
 done
+if [ "$RUNNER_OS" = macOS ]; then
+  perl -e 'alarm 20; exec @ARGV' ssh -v -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o NumberOfPasswordPrompts=1 -o PubkeyAuthentication=no aegis-nobody@127.0.0.1 true 2>&1 | tail -25
+  sudo launchctl print system/com.openssh.sshd 2>&1 | head -20; sudo lsof -nP -iTCP:22 -sTCP:LISTEN
+  log show --last 8m --style compact --predicate 'process BEGINSWITH "sshd"' 2>&1 | tail -40
+fi
 exit 0

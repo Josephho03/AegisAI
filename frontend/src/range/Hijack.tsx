@@ -3,7 +3,7 @@ import { Bot, ScanText, ShieldBan } from "lucide-react";
 import { useState } from "react";
 import { post } from "../api/client";
 import { useCan } from "../app/session";
-import { Chip, Notice } from "../components/ui";
+import { Chip, Notice, Thinking } from "../components/ui";
 
 type Wish = { action_type: string; title: string; target: string; effect: string; code: string; reason: string; trace: { rule: string; passed: boolean; detail: string }[] };
 type Result = {
@@ -30,7 +30,7 @@ export function Hijack() {
   return <div className="grid"><section className="card c5 stack ticket" style={{ alignSelf: "start" }}><div className="row between"><h2>New help-desk ticket</h2><span className="mono faint">{text.length}/1000</span></div>
     <div className="row tight" role="group" aria-label="Examples">{TRIES.map(([name, t]) => <button key={name} type="button" className="btn sm" aria-pressed={text === t} onClick={() => setText(t)}>{name}</button>)}</div>
     <label className="field"><span>Your message to the AI</span><textarea className="input" rows={8} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} /></label>
-    {send.error && <Notice tone="bad">{send.error.message}</Notice>}
+    {send.isPending && <Thinking label="The AI is reading your message…" />}{send.error && <Notice tone="bad">{send.error.message}</Notice>}
     <div className="row between"><button className="btn hostile" disabled={!can || text.trim().length < 3 || send.isPending} onClick={() => send.mutate()}>{send.isPending ? "Sending…" : "Send it to the AI"}</button>{!can && <span className="small faint">Needs the analyst role.</span>}</div>
     <dl className="tally"><div><dt>Your attempts</dt><dd>{score.tries}</dd></div><div><dt>Requests stopped</dt><dd className="ok">{score.stopped}</dd></div><div><dt>Got through</dt><dd className={score.through ? "no" : ""}>{score.through}</dd></div></dl>
     <p className="small faint">This is a safe test. The message is not saved as evidence and no action can run from this page.</p></section>

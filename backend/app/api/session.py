@@ -13,7 +13,7 @@ from ..audit.service import Actor, record
 from ..auth.service import COOKIE, change_password, hash_token, limiter, login, logout, memberships
 from ..config import get_settings
 from ..detection import anomaly
-from ..jobs.queue import enqueue
+from ..jobs.queue import SLOW, enqueue
 from ..lab_client import LabClient
 from ..models import AuthSession, Job, ModelRecord, User
 from ..util import DomainError, new_id, plural, utcnow
@@ -132,7 +132,9 @@ def settings_status(who: Reader, db: Db) -> dict[str, Any]:
     except DomainError as err:
         lab = {"ok": False, "detail": err.message}
     waiting = list(db.scalars(select(Job).where(Job.status.in_(["queued", "running"])).order_by(Job.created_at)))
-    age = (utcnow() - waiting[0].created_at).total_seconds() if waiting else 0
+    thinking = any(j.kind in SLOW and j.status == "running" for j in waiting)  # a local model may need minutes: that is not a fault
+    late = [j for j in waiting if j.status == "queued" and not (thinking and j.kind in SLOW)]
+    age = (utcnow() - late[0].created_at).total_seconds() if late else 0
     loaded = anomaly.load()
     model = db.scalar(select(ModelRecord).order_by(ModelRecord.created_at.desc()).limit(1))
     return {

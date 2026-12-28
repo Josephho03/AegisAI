@@ -11,7 +11,7 @@ import { FindingsPanel } from "../components/Findings";
 import { Owner, Similar } from "../components/Ownership";
 import { EdgeTable } from "../components/EdgeTable";
 import { Seal } from "../components/motion";
-import { Checks, Chip, Empty, Load, Notice, PageHead, ReasonModal, Severity, Status, Tabs } from "../components/ui";
+import { Checks, Chip, Empty, Load, Notice, PageHead, ReasonModal, Severity, Status, Tabs, Thinking } from "../components/ui";
 import { age, dateTime, duration, MODE, sentence, short, time, words } from "../utils/format";
 
 const STEPS = [["Detected", ["NEW", "TRIAGED"]], ["Investigating", ["INVESTIGATING", "REOPENED", "PLAN_READY"]], ["Approval", ["AWAITING_APPROVAL"]], ["Executing", ["EXECUTING"]], ["Verifying", ["VERIFYING", "ROLLBACK_PENDING", "ROLLED_BACK", "CONTAINED", "FAILED"]], ["Resolved", ["RESOLVED"]]] as const;
@@ -71,7 +71,7 @@ export function IncidentPage() {
         {finals.length > 0 && <section className="card stack"><div className="row" style={{ gap: 16 }}>{i.status === "RESOLVED" && <Seal />}<h2>{i.status === "RESOLVED" ? "Why this is resolved" : "Verification"}</h2></div><Checks items={finals.slice(-8)} /></section>}
         {response}
         <section className="card"><div className="cardhead"><h2>Evidence</h2><button className="btn ghost sm" onClick={() => go("evidence")}>All evidence</button></div><Load q={ev}>{(d) => <EventTimeline events={d.events.slice(-6)} freshId={last?.incident_id === id ? d.events.at(-1)?.id : undefined} />}</Load></section></div>
-        <div className="stack c5">{i.finding ? <FindingsPanel finding={i.finding} onCite={(e) => go("evidence", e)} /> : <section className="card"><Empty title={i.status === "INVESTIGATING" ? "Investigation is running" : "Not investigated yet"}>{i.status === "NEW" && "The detectors opened this. Select Investigate to collect and explain the evidence."}</Empty></section>}
+        <div className="stack c5">{i.finding ? <FindingsPanel finding={i.finding} onCite={(e) => go("evidence", e)} /> : <section className="card"><Empty title={i.status === "INVESTIGATING" ? "Investigation is running" : "Not investigated yet"}>{i.status === "INVESTIGATING" && <Thinking label="Reading the evidence…" />}{i.status === "NEW" && "The detectors opened this. Select Investigate to collect and explain the evidence."}</Empty></section>}
           <Similar id={i.id} />
           <section className="card stack"><h2>Analyst notes</h2>{i.notes.length === 0 && <p className="muted">No notes yet.</p>}{i.notes.map((n) => <div key={n.at}><p className="break">{n.text}</p><p className="small faint">{n.by}, {age(n.at)} ago</p></div>)}{can && <form className="stack s" onSubmit={(e) => { e.preventDefault(); act.mutate(() => post(`/incidents/${id}/notes`, { text: note }), { onSuccess: () => setNote("") }); }}><label className="field"><span>Add a note</span><textarea className="input" value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} /></label><div><button className="btn sm" disabled={!note.trim() || act.isPending}>Save note</button></div></form>}</section></div></div>}
       {tab === "evidence" && <Load q={ev}>{(d) => <div className="grid"><section className="card c7"><h2 style={{ marginBottom: 14 }}>Event timeline</h2><EventTimeline events={d.events} focus={focus} /></section><section className="card c5"><h2 style={{ marginBottom: 14 }}>Detections</h2><DetectionList items={d.detections} /></section></div>}</Load>}
