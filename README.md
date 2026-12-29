@@ -4,6 +4,10 @@
 
 **A security console whose AI cannot be hijacked into doing harm, and whose recoveries are proven, not assumed.**
 
+### [Try the online demo](https://josephho03.github.io/AegisAI/)
+
+Nothing to install and no sign-in. Launch an attack, approve the repair, and watch the checks. It plays back recordings of the real system.
+
 Security teams are adding AI agents that can read alerts and take action. That creates two problems:
 
 1. **The agent reads text written by attackers.** A help-desk ticket or log line can contain instructions aimed at the AI. This is prompt injection, and no filter catches all of it.
@@ -348,7 +352,7 @@ docs/       Architecture, threat model, model card, evaluation, demo script
 cd frontend && npm run build:demo
 ```
 
-The result is a folder of static files, `frontend/dist-demo`.
+The result is a folder of static files, `frontend/dist-demo`. Every change to `frontend` on `main` is tested and then put online at [josephho03.github.io/AegisAI](https://josephho03.github.io/AegisAI/).
 
 ## Extending it safely
 

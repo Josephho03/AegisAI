@@ -16,7 +16,7 @@ Before you start: start the app, connect your own computer with a test folder un
 | 3:25 | Evaluation, Agent safety, then Detection | "22 of 22 hostile proposals denied; schema checks alone would accept 9. The anomaly model finds 90% of odd behavior, but four in ten of its hints are ordinary work, so a hint alone never opens an incident. Synthetic data." |
 
 ## If Docker is not at hand
-The online demo shows the same pages from a recording. Say that it is a recording: the repairs, checks and AI texts are real, but they happened earlier. Free questions to the AI and "Connect a computer" need the installed version.
+The [online demo](https://josephho03.github.io/AegisAI/) shows the same pages from a recording. Say that it is a recording: the repairs, checks and AI texts are real, but they happened earlier. Free questions to the AI and "Connect a computer" need the installed version.
 
 ## If you have more time
 - **Solve a mystery:** let the interviewer be the analyst. The detectors keep quiet, and they get the raw log and three questions.
