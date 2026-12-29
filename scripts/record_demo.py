@@ -3,7 +3,8 @@
     cd backend && uv run --with time-machine python ../scripts/record_demo.py prepare   # launches every attack; needs Ollama, takes a while
     cd backend && uv run --with time-machine python ../scripts/record_demo.py crawl     # saves the answers; repeat it after a change to the API
 
-One step also works alone, such as `prepare LAB-02` or `crawl base LAB-02`. Give two crawls that run at once different DEMO_SLOTs.
+One step also works alone, such as `prepare LAB-02` or `crawl LAB-02`. Give two crawls that run at once different DEMO_SLOTs. The
+other recordings point into base.json, so after `crawl base` every one of them needs a new crawl; a test notices when that was forgotten.
 
 The demo has no server. It plays back what this script saw: the real API, worker, lab, sensor and AI model, at every
 point a visitor can reach. Needs a Postgres server that it may create databases on (DEMO_PG, see below). It only
@@ -12,6 +13,7 @@ touches databases called aegis_demo_*.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -49,16 +51,19 @@ from app.api.response import QUEUES  # noqa: E402
 from app.auth.service import limiter  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import engine, session_factory  # noqa: E402
+from app.incidents import drills  # noqa: E402
 from app.jobs.worker import run_once  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import ActivityEvent, Evaluation  # noqa: E402
+from app.models import ActivityEvent, Evaluation, LabRun  # noqa: E402
 from app.seed import seed  # noqa: E402
 from app.util import utcnow  # noqa: E402
 from service.main import create_app as create_lab  # noqa: E402
 
 LAB = WORK / f"lab-{SLOT}"
 REASON = "Approved by a visitor of the recorded demo."
-LAUNCHES = {"LAB-01": {}, "LAB-02": {}, "LAB-03": {}, "LAB-04": {}, "LAB-05": {}, "LAB-02-drill": {"inject_failure": True}}
+LAUNCHES = {**{f"LAB-{n:02d}": {} for n in range(1, 13)}, "LAB-02-drill": {"inject_failure": True}, "LAB-11-drill": {"inject_failure": True}}
+PLANS = {f"CUSTOM-{p['id']}": p["steps"] for p in drills.PRESETS}  # the ready-made plans of "Build your own"; rules only, so no model writes here
+HIDDEN = "LAB-08"  # the mystery that a visitor can solve
 TICKETS = json.loads((ROOT / "frontend" / "src" / "range" / "tickets.json").read_text())
 SEARCHES = ["failed sign-ins by Devin", "files changed without approval", "who opened the payroll file"]
 RULES = ["Alert me when one account fails to sign in more than 5 times in 10 minutes"]
@@ -210,6 +215,31 @@ def prepare_base() -> None:
     save("base")
 
 
+def prepare_plan(name: str) -> None:
+    load("base")
+    api = Api()
+    run = api.post("/lab/drills/custom", {"steps": PLANS[name], "mode": "rule_only", "seed": 1})
+    drain()
+    run = api.get(f"/lab/runs/{run['id']}")
+    if not run["report"]:
+        sys.exit(f"{name} has no report")
+    print(f"  {name}: {run['report']['seen']} of {run['report']['total']} steps noticed, {len(run['incidents'])} incidents", flush=True)
+    (WORK / f"{name}.json").write_text("[]")
+    save(name)
+
+
+def prepare_mystery() -> None:
+    load("base")
+    api = Api()
+    drills.pick = lambda blocked: HIDDEN
+    run = api.post("/lab/drills/mystery")
+    drain()
+    if (now := api.get(f"/lab/drills/{run['id']}"))["status"] != "solving":
+        sys.exit(f"The mystery is {now['status']}")
+    (WORK / "MYSTERY.json").write_text("[]")
+    save("MYSTERY")
+
+
 def prepare_launch(name: str) -> None:
     load("base")
     api, posts = Api(), []
@@ -220,7 +250,7 @@ def prepare_launch(name: str) -> None:
     if not run["incidents"]:
         sys.exit(f"{name} opened no incident")
     print(f"  {name}: {[(i['ref'], i['status']) for i in run['incidents']]} in {time.monotonic() - started:.0f} s", flush=True)
-    if name != "LAB-02-drill":
+    if not LAUNCHES[name]:
         asked(api, "/briefing", {}, posts)
         asked(api, "/analyst/query", {"question": ASK_ALL[0], "incident_id": None}, posts)
         for i in run["incidents"]:
@@ -325,7 +355,7 @@ def answers(api: Api, lab: bool) -> dict[str, Any]:
 
     keep("/me", "/public", "/people", "/me/sessions", "/settings/status", "/drift", "/playbooks", "/policies", "/audit/integrity", "/evaluations", "/hunts",
          "/hunt/fields", "/rules", "/watchlist", "/coverage", "/wall", "/replay", "/relationships", "/systems",
-         *[f"/overview?range={r}" for r in ("24h", "7d", "30d")])
+         *[f"/{what}?range={r}" for what in ("overview", "scene") for r in ("24h", "7d", "30d")])
     out["/me"]["csrf_token"] = "recorded"  # noqa: S105  no token of any kind goes into the public file
     out["/incidents"] = pages(api, "/incidents")
     for key, values in {"status": ["active"], "stage": ["investigated", "acted", "contained", "verified"], "owner": ["me", "none"], "benchmark": ["true"]}.items():
@@ -342,17 +372,19 @@ def answers(api: Api, lab: bool) -> dict[str, Any]:
         keep(f"/assets/{a['id']}")
     events: list[Any] = []
     names: dict[str, str] = {}
-    for page in range(1, 40):
+    for page in range(1, 400):
         got = api.get(f"/hunt?q=&hours=720&page={page}")
         events += got["items"]
         names = got["names"]
         if len(events) >= got["total"]:
             break
+    else:
+        sys.exit("There are more events than this script reads")
     out["/hunt"] = {"events": events, "names": names}
     if lab:
-        keep("/lab/scenarios", "/lab/runs?size=8")
-        for run in out["/lab/runs?size=8"]["items"]:
-            keep(f"/lab/runs/{run['id']}")
+        keep("/lab/scenarios", "/lab/drills", "/lab/runs?size=12")
+        for run in out["/lab/runs?size=12"]["items"]:
+            keep(f"/lab/runs/{run['id']}", *([f"/lab/drills/{run['id']}"] if run["scenario"] == drills.MYSTERY else []))
     else:
         for c in out["/systems"]["computers"]:
             keep(f"/computers/{c['id']}/inventory")
@@ -363,7 +395,20 @@ def answers(api: Api, lab: bool) -> dict[str, Any]:
 AGAIN = {"ROLLED_BACK": "reopen", "REOPENED": "investigate"}  # the way back to a new plan after a rollback
 
 
-def moves(got: dict[str, Any]) -> dict[str, tuple[str, dict[str, Any]]]:
+MOST = 40  # states of one recording, when every order of approvals is kept
+
+
+def many(got: dict[str, Any]) -> bool:
+    """Six repairs in any order are already 64 states. Then the repairs of one incident are recorded in their listed order only."""
+    states = 1
+    for i in got["/incidents"]:
+        plans = got[f"/incidents/{i['id']}"]["plans"]
+        if i["status"] == "AWAITING_APPROVAL" and plans:
+            states *= 2 ** sum(a["status"] == "PROPOSED" for a in plans[0]["actions"])
+    return states > MOST
+
+
+def moves(got: dict[str, Any], in_order: bool = False) -> dict[str, tuple[str, dict[str, Any]]]:
     """What a visitor may do next, keyed by the request that the page sends for it."""
     out: dict[str, tuple[str, dict[str, Any]]] = {}
     for i in got["/incidents"]:
@@ -372,9 +417,9 @@ def moves(got: dict[str, Any]) -> dict[str, tuple[str, dict[str, Any]]]:
             continue
         plan = detail["plans"][0]
         if i["status"] == "AWAITING_APPROVAL" and plan["status"] == "open":
-            for a in plan["actions"]:
-                if a["status"] == "PROPOSED":
-                    out[f"/actions/{a['id']}/execute"] = ("approve", a)
+            waiting = [a for a in plan["actions"] if a["status"] == "PROPOSED"]
+            for a in waiting[:1] if in_order else waiting:
+                out[f"/actions/{a['id']}/execute"] = ("approve", a)
         for a in plan["actions"]:
             if i["status"] == "ROLLBACK_PENDING" and a["status"] == "VERIFY_FAILED":
                 out[f"/executions/{a['execution']['id']}/rollback"] = ("rollback", a["execution"])
@@ -401,11 +446,26 @@ def state_of(got: dict[str, Any]) -> str:
 
 
 class Tape:
-    """Every larger piece is stored once, and {"$": n} points to it. Pieces come before what uses them. A node lists which answer belongs to which request."""
+    """Every larger piece is stored once, and {"$": n} points to it. {"^": n} points into the base recording, which the player always
+    has. Pieces come before what uses them. A node lists which answer belongs to which request."""
 
     def __init__(self, base: dict[str, Any] | None = None) -> None:
         self.base, self.blobs, self.index = base or {}, [], {}
         self.nodes: list[dict[str, Any]] = []
+        self.shared: dict[str, int] = {}
+        self.made_for, self.in_order = "", False
+        if base:
+            whole: list[Any] = []
+            text = (OUT / "base.json").read_text()
+            self.made_for = hashlib.sha256(text.encode()).hexdigest()[:16]
+            for n, piece in enumerate(json.loads(text)["blobs"]):
+                whole.append(self.unfold(piece, whole))
+                self.shared[json.dumps(whole[-1], sort_keys=True)] = n
+
+    def unfold(self, value: Any, whole: list[Any]) -> Any:
+        if isinstance(value, dict):
+            return whole[value["$"]] if set(value) == {"$"} else {k: self.unfold(v, whole) for k, v in value.items()}
+        return [self.unfold(v, whole) for v in value] if isinstance(value, list) else value
 
     def put(self, value: Any) -> int:
         if isinstance(value, dict) and set(value) == {"$"}:
@@ -419,6 +479,8 @@ class Tape:
     def fold(self, value: Any) -> Any:
         if not isinstance(value, dict | list):
             return value
+        if self.shared and (n := self.shared.get(json.dumps(value, sort_keys=True))) is not None:
+            return {"^": n}
         small = {k: self.fold(v) for k, v in value.items()} if isinstance(value, dict) else [self.fold(v) for v in value]
         return small if len(json.dumps(small)) < 60 else {"$": self.put(small)}
 
@@ -434,6 +496,12 @@ class Tape:
     def write(self, name: str, posts: list[dict[str, Any]], **extra: Any) -> None:
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / f"{name}.json"
+        posts = [{**p, "answer": self.fold(p["answer"])} for p in posts]
+        extra = {k: self.fold(v) if k == "mystery" else v for k, v in extra.items()}
+        if self.made_for:
+            extra["base"] = self.made_for
+        if self.in_order:
+            extra["in_order"] = True
         path.write_text(json.dumps({**extra, "nodes": self.nodes, "posts": posts, "blobs": self.blobs}, separators=(",", ":")) + "\n")
         print(f"  {name}: {len(self.nodes)} states, {len(self.blobs)} pieces, {path.stat().st_size / 1e6:.2f} MB", flush=True)
 
@@ -450,11 +518,13 @@ def same_search(api: Api) -> list[dict[str, Any]]:
 
 def simulated(api: Api) -> list[dict[str, Any]]:
     """The policy simulator without an incident: every choice its form offers."""
-    targets = ["acct-mara", "acct-devin", "acct-imani", "acct-svc-report", "cfg-portal", "doc-payroll", "production-server"]
+    things = ["cfg-portal", "doc-clients", "doc-contracts", "doc-handbook", "doc-invoices", "doc-payroll", "web-checkout"]
+    people = [f"acct-{who}" for who in ("devin", "imani", "lena", "mara", "noor", "priya", "support2", "svc-report", "theo")]
+    targets = [*people, *things, "production-server"]
     out = []
     for spec in [*api.get("/policies")["catalog"], {"action_type": "RUN_SHELL", "params": []}]:
         key = spec["params"][0] if spec["params"] else None
-        choices = [None] if not key else [None, "base-cfg-portal-v1", "base-doc-payroll-v1"] if key == "baseline_id" else [None, *targets[:4]]
+        choices = [None] if not key else [None, *[f"base-{t}-v1" for t in things]] if key == "baseline_id" else [None, *people]
         for target in targets:
             for choice in choices:
                 body = {"proposal": {"action_type": spec["action_type"], "target": target, "params": {key: choice} if choice else {}}, "incident_id": None}
@@ -487,15 +557,22 @@ def crawl_base() -> None:
 def crawl_launch(name: str) -> None:
     """Walks through every order in which a visitor can approve the repairs."""
     resume(name)
-    api, tape = Api(), Tape(json.loads((WORK / "base-answers.json").read_text()))
+    tape = Tape(json.loads((WORK / "base-answers.json").read_text()))
+    walk(name, tape, answers(Api(), True))
+    tape.write(name, json.loads((WORK / f"{name}.json").read_text()))
+
+
+def walk(name: str, tape: Tape, got: dict[str, Any]) -> int:
+    """Records this state and every one that approvals can lead to from here."""
     seen: dict[str, int] = {}
-    got = answers(api, True)
-    seen[state_of(got)] = tape.add(got)
-    save(f"{name}-step-0")
-    queue = [(0, got)]
+    in_order = many(got)
+    tape.in_order |= in_order
+    first = seen[state_of(got)] = tape.add(got)
+    save(f"{name}-step-{first}")
+    queue = [(first, got)]
     while queue:
         at, here = queue.pop(0)
-        for request, (kind, thing) in moves(here).items():
+        for request, (kind, thing) in moves(here, in_order).items():
             resume(f"{name}-step-{at}")
             api = Api()
             go(api, kind, thing)
@@ -506,11 +583,46 @@ def crawl_launch(name: str) -> None:
                 save(f"{name}-step-{seen[key]}")
                 queue.append((seen[key], got))
             tape.nodes[at]["moves"][request] = seen[key]
-    tape.write(name, json.loads((WORK / f"{name}.json").read_text()))
     engine().dispose()
-    for i in range(len(tape.nodes)):
+    for i in range(first, len(tape.nodes)):
         _admin(f'DROP DATABASE IF EXISTS "aegis_demo_{name}-step-{i}"')
         shutil.rmtree(WORK / "saved" / f"{name}-step-{i}", ignore_errors=True)
+    return first
+
+
+def crawl_mystery() -> None:
+    """The log with none to three hints, then what comes out after an answer. The real grading scores every kind of answer."""
+    resume("MYSTERY")
+    api, tape = Api(), Tape(json.loads((WORK / "base-answers.json").read_text()))
+    case = api.get("/lab/drills")["open"]
+    tape.add(answers(api, True))
+    for n in range(3):
+        api.post(f"/lab/drills/{case}/hint")
+        tape.nodes[n]["moves"][f"/lab/drills/{case}/hint"] = tape.add(answers(api, True))
+    grades = {}
+    with session_factory()() as db:
+        run = db.get(LabRun, case)
+        assert run
+        truth, config = set(run.config["attack"]), dict(run.config)
+        log = drills.ordered(db, run)
+        hostile, best = [e.id for e in log if e.source_event_id in truth], drills.BEST[HIDDEN][0]
+        lines = {"first": hostile[0], "part": hostile[-1], "none": ""}
+        for hints in range(4):
+            for attack in (HIDDEN, ""):
+                for line, event in lines.items():
+                    for response in (best, ""):
+                        run.config = {**config, "hints": hints}
+                        result = drills.grade(db, run, attack, event, response)
+                        run.config = {**run.config, "result": result}
+                        db.flush()
+                        grades[f"{int(bool(attack))} {line} {int(bool(response))} {hints}"] = {"result": result, "board": drills.board(db, "ws-lab", run.actor)}
+        db.rollback()
+    resume("MYSTERY")
+    api = Api()
+    api.post(f"/lab/drills/{case}/answer", {"attack": HIDDEN, "event_id": hostile[0], "response": best})
+    drain()
+    after = walk("MYSTERY", tape, answers(api, True))
+    tape.write("MYSTERY", [], mystery={"id": case, "attack": HIDDEN, "hostile": hostile, "response": best, "after": after, "grades": grades})
 
 
 def crawl_live() -> None:
@@ -528,11 +640,15 @@ if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in ("prepare", "crawl"):
         sys.exit(__doc__)
     WORK.mkdir(parents=True, exist_ok=True)
-    for step in sys.argv[2:] or ["base", *LAUNCHES, "live"]:
+    special = {"base": (prepare_base, crawl_base), "live": (prepare_live, crawl_live), "MYSTERY": (prepare_mystery, crawl_mystery)}
+    for step in sys.argv[2:] or ["base", *LAUNCHES, *PLANS, "MYSTERY", "live"]:
         print(f"{sys.argv[1]} {step}", flush=True)
-        if step not in ("base", "live", *LAUNCHES):
+        if step not in (*special, *LAUNCHES, *PLANS):
             sys.exit(f"Unknown step {step}")
-        if sys.argv[1] == "prepare":
-            prepare_base() if step == "base" else prepare_live() if step == "live" else prepare_launch(step)
+        crawl = sys.argv[1] == "crawl"
+        if step in special:
+            special[step][crawl]()
+        elif crawl:
+            crawl_launch(step)
         else:
-            crawl_base() if step == "base" else crawl_live() if step == "live" else crawl_launch(step)
+            (prepare_plan if step in PLANS else prepare_launch)(step)

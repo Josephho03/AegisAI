@@ -3,13 +3,16 @@
  * recording with the real API, worker, lab, sensor and AI model. A recording is a set of states: approving a repair
  * moves to the state that the real system reached after the same approval.
  */
-import type { Asset, Audit, Ev, IncidentRow } from "../src/api/types";
+import type { Asset, Audit, Drills, Ev, Graded, IncidentRow, Mystery, Step } from "../src/api/types";
 import { BadQuery, search } from "./search";
 
 type Json = Record<string, unknown>;
 type Post = { path: string; body: Json; answer: Json };
-export type Tape = { nodes: { at: string; answers: Record<string, number>; moves: Record<string, number> }[]; posts: Post[]; blobs: unknown[] };
-export type Place = { lab: boolean; run: string; node: number; live: number };
+/** One mystery, with the real grading of every kind of answer: `<attack right> <line: first, part or none> <first step right> <hints used>`. */
+type Solved = { id: string; attack: string; hostile: string[]; response: string; after: number; grades: Record<string, { result: Graded; board: Drills["board"] }> };
+export type Tape = { nodes: { at: string; answers: Record<string, number>; moves: Record<string, number> }[]; posts: Post[]; blobs: unknown[]; mystery?: Solved; base?: string; in_order?: boolean };
+type Said = { attack: string; event_id: string; response: string };
+export type Place = { lab: boolean; run: string; node: number; live: number; said?: { grade: string; answer: Said; minutes: number } | null; began?: number };
 export type Reply = { status: number; body: unknown };
 
 export const START: Place = { lab: true, run: "", node: 0, live: 0 };
@@ -22,14 +25,17 @@ const has = (value: unknown, q: string) => String(value ?? "").toLowerCase().inc
 const canon = (v: unknown) => JSON.stringify(v, (_, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 const same = (a: Json, b: Json) => canon(a) === canon(b);
 
-/** Puts the pieces that were stored once back where they belong. A piece always comes before what uses it. */
-export function unfold(tape: Tape): Tape {
+/** Puts the pieces that were stored once back where they belong. A piece always comes before what uses it. "^" is a piece of the base recording. */
+export function unfold(tape: Tape, base?: Tape): Tape {
   const whole = (v: unknown): unknown => {
     if (!v || typeof v !== "object") return v;
     if (Array.isArray(v)) return v.map(whole);
+    if ("^" in v) return base!.blobs[v["^"] as number];
     return "$" in v ? tape.blobs[v.$ as number] : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, whole(x)]));
   };
   tape.blobs.forEach((b, i) => { tape.blobs[i] = whole(b); });
+  tape.posts = whole(tape.posts) as Post[];
+  if (tape.mystery) tape.mystery = whole(tape.mystery) as Solved;
   return tape;
 }
 
@@ -42,7 +48,7 @@ export class Recording {
     if (this.place.run) await this.load(this.place.run);
     if (!this.place.lab) await this.load("live");
   }
-  private async load(name: string) { return (this.tapes[name] ??= unfold(await this.open(name))); }
+  private async load(name: string) { return (this.tapes[name] ??= unfold(await this.open(name), this.tapes.base)); }
   private move(to: Partial<Place>) { this.place = { ...this.place, ...to }; this.moved(this.place); }
   private get tape() { return this.tapes[this.place.lab ? this.place.run || "base" : "live"]!; }
   private get node() { return this.tape.nodes[this.place.lab ? this.place.node : this.place.live]!; }
@@ -74,7 +80,7 @@ export class Recording {
       return cut([...rows].sort((a, b) => (of(a) < of(b) ? -up : of(a) > of(b) ? up : b.ref.localeCompare(a.ref))), Number(p.get("size") ?? 20));
     }
     if (key === "/assets") return cut((this.get<Asset[]>(key) ?? []).filter((a) => (!q || has(a.name, q) || has(a.owner, q) || has(a.id, q)) && ["health", "criticality"].every((f) => !p.get(f) || a[f as "health"] === p.get(f))), Number(p.get("size") ?? 25));
-    if (key === "/audit") return cut((this.get<Audit[]>(key) ?? []).filter((a) => (!q || [a.actor, a.action, a.entity_id, a.reason].some((v) => has(v, q))) && (!p.get("outcome") || a.outcome === p.get("outcome"))), 30);
+    if (key === "/audit") return cut((this.get<Audit[]>(key) ?? []).map((a) => (a.action === "lab.mystery_answered" && this.graded ? { ...a, details: { ...a.details, score: this.graded.result.score, hints: this.graded.result.hints } } : a)).filter((a) => (!q || [a.actor, a.action, a.entity_id, a.reason].some((v) => has(v, q))) && (!p.get("outcome") || a.outcome === p.get("outcome"))), 30);
     if (key === "/reports") return cut(this.get<unknown[]>(key) ?? [], 25);
     if (/^\/computers\/[^/]+\/files$/.test(key)) return cut((this.get<{ path: string; state: string }[]>(key) ?? []).filter((f) => (!p.get("show") || f.state === p.get("show")) && (!q || has(f.path, q))), 25);
     if (key === "/response/actions") return this.queue(p.get("queue") ?? "awaiting", page, Number(p.get("size") ?? 25));
@@ -88,12 +94,30 @@ export class Recording {
       const edges = graph.edges.filter((e) => !relation || e.relation === relation), used = new Set(edges.flatMap((e) => [e.source_ref, e.target_ref]));
       return ok({ nodes: graph.nodes.filter((n) => used.has(n.id)), edges });
     }
-    if (key === "/lab/scenarios") {
-      const lab = this.get<{ modes: { id: string }[] }>(key)!;
-      return ok({ ...lab, modes: lab.modes.filter((m) => m.id === "ai_assisted") }); // the only mode that was recorded
+    if (key === "/lab/drills" && this.graded) return ok({ ...this.get<Drills>(key)!, board: this.graded.board });
+    if (this.graded && key === `/lab/drills/${this.tape.mystery!.id}`) {
+      const { answer, minutes } = this.place.said!;
+      return ok({ ...this.get<Mystery>(key)!, result: { ...this.graded.result, answer, minutes } });
     }
     const hit = this.get<unknown>(key + url.search);
     return hit === undefined ? refuse("This is not part of the recording.", 404) : ok(hit);
+  }
+
+  /** The real score for what this visitor answered. */
+  private get graded() { return this.place.lab && this.place.said ? this.tape.mystery?.grades[this.place.said.grade] : undefined; }
+
+  private solve(body: Partial<Said>): Reply {
+    const m = this.tape.mystery!, answer = { attack: body.attack ?? "", event_id: body.event_id ?? "", response: body.response ?? "" };
+    const line = answer.event_id === m.hostile[0] ? "first" : m.hostile.includes(answer.event_id) ? "part" : "none";
+    const grade = `${Number(answer.attack === m.attack)} ${line} ${Number(answer.response === m.response)} ${this.place.node}`; // the state before the answer is the number of hints
+    this.move({ node: m.after, said: { grade, answer, minutes: (Date.now() - (this.place.began ?? Date.now())) / 60_000 } });
+    return ok({ job_id: "demo", status: "queued" });
+  }
+
+  private async launch(run: string): Promise<Reply> {
+    await this.load(run);
+    this.move({ run, node: 0, said: null, began: Date.now() });
+    return ok(this.get<{ items: unknown[] }>("/lab/runs?size=12")!.items[0]);
   }
 
   private queue(name: string, page: number, size: number): Reply {
@@ -109,16 +133,18 @@ export class Recording {
       this.move({ lab: !live });
       return ok({ ok: true });
     }
-    if (path === "/lab/runs") {
-      const run = `${String(body.scenario)}${body.inject_failure ? "-drill" : ""}`;
-      await this.load(run);
-      this.move({ run, node: 0 });
-      return ok(this.get<{ items: unknown[] }>("/lab/runs?size=8")!.items[0]);
+    if (path === "/lab/runs") return this.launch(`${String(body.scenario)}${body.inject_failure ? "-drill" : ""}`);
+    if (path === "/lab/drills/custom") {
+      const plan = this.get<Drills>("/lab/drills")!.presets.find((x) => canon(x.steps) === canon(body.steps as Step[]));
+      return plan ? this.launch(`CUSTOM-${plan.id}`) : refuse();
     }
-    if (path === "/lab/reset") { this.move({ run: "", node: 0 }); return ok({ job_id: "demo" }); }
+    if (path === "/lab/drills/mystery") return this.launch("MYSTERY");
+    if (this.place.run === "MYSTERY" && !this.place.said && path === `/lab/drills/${this.tape.mystery!.id}/answer`) return this.solve(body);
+    if (path === "/lab/reset") { this.move({ run: "", node: 0, said: null }); return ok({ job_id: "demo" }); }
     const next = this.node.moves[path];
     if (next !== undefined) { this.move(this.place.lab ? { node: next } : { live: next }); return ok({ job_id: "demo", status: "queued" }); }
     if (path.endsWith("/approve") && this.node.moves[path.replace(/approve$/, "execute")] !== undefined) return ok({ ok: true });
+    if (this.tape.in_order && path.startsWith("/actions/")) return refuse("This demo recorded these repairs one after another. Start with the first one that is still open. On your own computer, any order works.");
     return this.answer(path, body);
   }
 

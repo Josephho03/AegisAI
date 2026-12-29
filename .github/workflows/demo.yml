@@ -1,4 +1,4 @@
-# The online demo: static files, no server, no secrets. Needs Settings > Pages > Source: GitHub Actions.
+# The online demo: static files, no server, no secrets. It goes online only after the owner sets Settings > Pages > Source to GitHub Actions.
 name: Online demo
 on:
   push: { branches: [main], paths: ["frontend/**", ".github/workflows/demo.yml"] }
@@ -8,6 +8,8 @@ concurrency: { group: demo, cancel-in-progress: false }
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions: { contents: read, pages: read }
+    outputs: { pages: "${{ steps.pages.outputs.status }}" }
     defaults: { run: { working-directory: frontend } }
     steps:
       - uses: actions/checkout@v4
@@ -18,8 +20,15 @@ jobs:
       - run: npm run build:demo
       - uses: actions/upload-pages-artifact@v5
         with: { path: frontend/dist-demo }
+      - id: pages
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          [ "$status" = 200 ] || echo "GitHub Pages is off, so the demo was built and tested but not put online." >> "$GITHUB_STEP_SUMMARY"
   publish:
     needs: build
+    if: needs.build.outputs.pages == '200'
     runs-on: ubuntu-latest
     permissions: { pages: write, id-token: write }
     environment: { name: github-pages, url: "${{ steps.live.outputs.page_url }}" }

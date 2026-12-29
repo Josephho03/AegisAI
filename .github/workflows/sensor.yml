@@ -53,7 +53,6 @@ jobs:
           $SUDO "$(uv python find)" ../scripts/check_sensor.py --server http://127.0.0.1:8000 --password ci-only-password --expect-signins 12
       - name: Install it so that it starts by itself, and take it away again
         id: autostart
-        continue-on-error: ${{ startsWith(matrix.os, 'macos') }}  # not seen on a Mac yet, because GitHub had none free
         working-directory: backend
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
