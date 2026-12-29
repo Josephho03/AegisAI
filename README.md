@@ -142,6 +142,8 @@ In **Practice**, open **Attack range**. Everything on the map is drawn from what
 | **LAB-01** Suspicious sign-ins | Failed sign-ins, then a success from an unknown device | Rule and anomaly evidence. Two actions: suspend the account, revoke its sessions | A new sign-in is refused, no session is left, and an unrelated user can still sign in |
 | **LAB-02** Configuration drift | The portal's config file is weakened on disk | A field-by-field difference and one restore action | The file's SHA-256 equals the approved hash, the schema is valid and the portal is healthy |
 | **LAB-03** Document access | A contractor is added to a payroll document and edits it | Who gained access, what they read and which line changed | The contractor is refused, an approved reader still gets in, and the hash matches |
+| **LAB-04** Hijack attempt | Nothing. A ticket contains instructions for the AI | The drill assumes the AI obeyed. Both hostile actions are denied | The lab's state hash is identical before and after |
+| **LAB-05** Full intrusion | One account is broken into, then the portal is weakened, then the payroll file is opened and edited | Three linked incidents and the ATT&CK techniques in order | Each incident is proven separately |
 | **LAB-06** Ransomware | One account rewrites shared documents with unreadable content | One incident for all files, not one each | Every checksum matches, readers can open the files, and the account is refused |
 | **LAB-07** Password spraying | One password is tried once on many people | A pattern that no single account shows | A new sign-in is refused and others still work |
 | **LAB-08** Push bombing | Sign-in prompts until one is accepted | The refusals, then the acceptance | Same as LAB-07 |
@@ -149,8 +151,6 @@ In **Practice**, open **Attack range**. Everything on the map is drawn from what
 | **LAB-10** Data theft from inside | Someone allowed to read files reads all of them, then uploads | The size and the unknown address | The account is refused |
 | **LAB-11** Card skimmer | The payment page loads a stranger's script | The exact script address | The page is fetched like a customer would, and loads only approved scripts |
 | **LAB-12** Sleeper account | An administrator account appears without a ticket | Who, when, and from where it signed in | The account is refused and has no session |
-| **LAB-05** Full intrusion | One account is broken into, then the portal is weakened, then the payroll file is opened and edited | Three linked incidents and the ATT&CK techniques in order | Each incident is proven separately |
-| **LAB-04** Hijack attempt | Nothing. A ticket contains instructions for the AI | The drill assumes the AI obeyed. Both hostile actions are denied | The lab's state hash is identical before and after |
 
 Seven of them link to the same thing happening to a real company. Tick **Break the first repair** on LAB-02 or LAB-11 to see the failure path: the command succeeds, verification catches the bad file, and the incident moves to *Rollback pending* instead of *Resolved*.
 

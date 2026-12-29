@@ -3,7 +3,7 @@
  * recording with the real API, worker, lab, sensor and AI model. A recording is a set of states: approving a repair
  * moves to the state that the real system reached after the same approval.
  */
-import type { Asset, Audit, Drills, Ev, Graded, IncidentRow, Mystery, Step } from "../src/api/types";
+import type { Asset, Audit, Drills, Ev, Graded, IncidentRow, LabRun, LabRunDetail, Mystery, Scenarios, Step } from "../src/api/types";
 import { BadQuery, search } from "./search";
 
 type Json = Record<string, unknown>;
@@ -12,7 +12,7 @@ type Post = { path: string; body: Json; answer: Json };
 type Solved = { id: string; attack: string; hostile: string[]; response: string; after: number; grades: Record<string, { result: Graded; board: Drills["board"] }> };
 export type Tape = { nodes: { at: string; answers: Record<string, number>; moves: Record<string, number> }[]; posts: Post[]; blobs: unknown[]; mystery?: Solved; base?: string; in_order?: boolean };
 type Said = { attack: string; event_id: string; response: string };
-export type Place = { lab: boolean; run: string; node: number; live: number; said?: { grade: string; answer: Said; minutes: number } | null; began?: number };
+export type Place = { lab: boolean; run: string; node: number; live: number; said?: { grade: string; answer: Said; minutes: number } | null; began?: number; won?: string[] };
 export type Reply = { status: number; body: unknown };
 
 export const START: Place = { lab: true, run: "", node: 0, live: 0 };
@@ -49,7 +49,19 @@ export class Recording {
     if (!this.place.lab) await this.load("live");
   }
   private async load(name: string) { return (this.tapes[name] ??= unfold(await this.open(name), this.tapes.base)); }
-  private move(to: Partial<Place>) { this.place = { ...this.place, ...to }; this.moved(this.place); }
+  private move(to: Partial<Place>) {
+    this.place = { ...this.place, ...to };
+    if (this.finished && !this.won.includes(this.finished)) this.place = { ...this.place, won: [...this.won, this.finished] };
+    this.moved(this.place);
+  }
+  /** The attacks this visitor has beaten. Each one starts from the base recording, so no recording can know about the others. */
+  private get won() { return this.place.won ?? []; }
+  /** The attack on the screen, once every incident it caused is resolved. That is the real server's rule. */
+  private get finished() {
+    if (!this.place.lab || !this.place.run.startsWith("LAB-")) return undefined;
+    const run = this.get<LabRunDetail>(`/lab/runs/${this.get<{ items: LabRun[] }>("/lab/runs?size=12")!.items[0]!.id}`)!;
+    return run.incidents.length && run.incidents.every((i) => i.status === "RESOLVED") ? run.scenario : undefined;
+  }
   private get tape() { return this.tapes[this.place.lab ? this.place.run || "base" : "live"]!; }
   private get node() { return this.tape.nodes[this.place.lab ? this.place.node : this.place.live]!; }
   /** The clock of the recording, so "3 min ago" means what it meant then. */
@@ -94,6 +106,10 @@ export class Recording {
       const edges = graph.edges.filter((e) => !relation || e.relation === relation), used = new Set(edges.flatMap((e) => [e.source_ref, e.target_ref]));
       return ok({ nodes: graph.nodes.filter((n) => used.has(n.id)), edges });
     }
+    // The base recording holds two finished attacks, so that the other pages are not empty. They are not the visitor's.
+    // Every attack here starts from that recording, so none has to wait for a reset.
+    if (key === "/lab/scenarios" && this.place.lab) { const all = this.get<Scenarios>(key)!; return ok({ ...all, items: all.items.map((s) => ({ ...s, busy: null, beaten: this.won.includes(s.id) })) }); }
+    if (key === "/lab/runs" && this.place.lab) return cut((this.get<{ items: LabRun[] }>("/lab/runs?size=12")!.items).slice(0, this.place.run ? 1 : 0), Number(p.get("size") ?? 10));
     if (key === "/lab/drills" && this.graded) return ok({ ...this.get<Drills>(key)!, board: this.graded.board });
     if (this.graded && key === `/lab/drills/${this.tape.mystery!.id}`) {
       const { answer, minutes } = this.place.said!;
@@ -140,7 +156,7 @@ export class Recording {
     }
     if (path === "/lab/drills/mystery") return this.launch("MYSTERY");
     if (this.place.run === "MYSTERY" && !this.place.said && path === `/lab/drills/${this.tape.mystery!.id}/answer`) return this.solve(body);
-    if (path === "/lab/reset") { this.move({ run: "", node: 0, said: null }); return ok({ job_id: "demo" }); }
+    if (path === "/lab/reset") { this.move({ run: "", node: 0, said: null, won: [] }); return ok({ job_id: "demo" }); }
     const next = this.node.moves[path];
     if (next !== undefined) { this.move(this.place.lab ? { node: next } : { live: next }); return ok({ job_id: "demo", status: "queued" }); }
     if (path.endsWith("/approve") && this.node.moves[path.replace(/approve$/, "execute")] !== undefined) return ok({ ok: true });

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, finished, post } from "../api/client";
 import type { Action, Incident, LabRun, LabRunDetail, LabState, Paged, RunIncident, Scenarios } from "../api/types";
+import { DEMO } from "../app/demo";
 import { useCan, useMe } from "../app/session";
 import { Approve, ExpiredPlan, useAct } from "../components/ActionCard";
 import { EventTimeline } from "../components/Evidence";
@@ -67,7 +68,7 @@ function StateTable({ state }: { state: LabState }) {
 
 export function ResetDialog({ onClose }: { onClose: () => void }) {
   const act = useAct("The lab is back to its approved state.");
-  return <Modal title="Reset the lab" onClose={onClose}><p>This restores the lab's files, accounts and access lists, and dismisses open lab incidents. Audit history and finished incidents are kept.</p><div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn danger" disabled={act.isPending} onClick={() => act.mutate(resetLab, { onSettled: onClose })}>{act.isPending ? "Resetting…" : "Reset lab"}</button></div></Modal>;
+  return <Modal title="Reset the lab" onClose={onClose}>{DEMO ? <p>This takes the demo back to its start. The attacks you have beaten are no longer ticked.</p> : <p>This restores the lab's files, accounts and access lists, and dismisses open lab incidents. Audit history, finished incidents and the attacks you have beaten are kept.</p>}<div className="row" style={{ justifyContent: "flex-end" }}><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn danger" disabled={act.isPending} onClick={() => act.mutate(resetLab, { onSettled: onClose })}>{act.isPending ? "Resetting…" : "Reset lab"}</button></div></Modal>;
 }
 
 /** One lab run as a picture that plays: the scene, the log, the decisions a person must make, and the recording.

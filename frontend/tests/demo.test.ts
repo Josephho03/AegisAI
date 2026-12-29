@@ -46,6 +46,24 @@ test.each(Array.from({ length: 12 }, (_, i) => `LAB-${String(i + 1).padStart(2, 
   }
 });
 
+test("only the visitor's own wins are counted, they add up, and a reset clears them", async () => {
+  const r = await start(), beaten = () => get<Scenarios>(r, "/lab/scenarios").items.filter((s) => s.beaten).map((s) => s.id);
+  const ids = get<Scenarios>(r, "/lab/scenarios").items.map((s) => s.id);
+  expect(ids).toEqual([...ids].sort());
+  expect(beaten()).toEqual([]);
+  expect(get<{ total: number }>(r, "/lab/runs?size=12").total).toBe(0);
+  for (const scenario of ["LAB-01", "LAB-07"]) {
+    await r.send("/lab/runs", { scenario, mode: "ai_assisted", seed: 1, inject_failure: false });
+    expect(beaten()).not.toContain(scenario); // launched, not yet repaired
+    await finish(r, false);
+    expect(beaten()).toContain(scenario);
+  }
+  expect(beaten()).toEqual(["LAB-01", "LAB-07"]);
+  expect(get<Scenarios>(r, "/lab/scenarios").items.every((s) => !s.busy)).toBe(true); // a reset would cost the visitor the score
+  await r.send("/lab/reset", { confirm: "RESET" });
+  expect(beaten()).toEqual([]);
+});
+
 test("every ready-made plan plays back with its own report", async () => {
   const presets = get<Drills>(await start(), "/lab/drills").presets;
   expect(presets.length).toBeGreaterThan(3);
