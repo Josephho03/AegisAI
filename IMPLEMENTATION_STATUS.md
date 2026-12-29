@@ -67,7 +67,7 @@ Checked on version 3 and not repeated:
 Checked on version 2 and not repeated: a real GitHub check of this public repository without a token.
 
 ## Not checked
-- **Sensor 1.2.0 on an ordinary home computer.** It passed on GitHub's Windows, Mac and Linux machines. Version 1.1.1 passed on an ordinary Windows 11 PC. `scripts/check_sensor.py` runs the same check anywhere.
+- **Windows sign-in records on an ordinary home computer.** On a Windows 11 PC, `scripts/check_sensor.py` passed for files, repairs, accounts, ports and startup items with sensor 1.2.0. Sign-ins need `--install` as administrator and a restart, which has not been done there yet. They were read on GitHub's Windows, Mac and Linux machines.
 - **The Claude API with a real key.** That adapter was tested with a stand-in only. Ollama was tested with a real model.
 - **Larger local models.** Only Qwen3 4B was measured in full.
 - **GitHub with a token**, against real private settings. That path was tested with stand-in answers.
