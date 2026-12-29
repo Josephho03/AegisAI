@@ -4,14 +4,16 @@
 <section class="cover"><img src="../../frontend/public/emblem.svg" alt="" class="emblem">
 <h1>AegisAI</h1><p class="sub">User manual for beginners</p>
 <p class="lead">How to start it, what every page does, and how to protect your own computer with it. No security knowledge needed.</p>
-<img class="hero" src="images/overview-alarm.jpg" alt="The Overview page during an attack">
+<figure class="scene"><img src="images/cover.jpg" alt="The practice company under attack: two of its systems are red"></figure>
 <p class="ver">Version 4, December 2026</p></section>
 
-<section class="toc"><h2 class="plain">What is inside</h2><!--TOC--></section>
+<section class="toc"><h2 class="plain">What is inside</h2><!--TOC-->
+<div class="box"><b>In a hurry?</b> Read chapters 2, 3 and 4. After about four pages you can run your first attack and repair it. To protect your own computer, go to {p:connect}.</div></section>
 
-<h2>What AegisAI does</h2>
-<p>AegisAI is a security guard for computers. It notices when something goes wrong, explains it, and suggests a repair. <b>You decide.</b> After the repair, a separate check proves that it really worked.</p>
-<ol class="flow"><li><b>Notice</b><span>Something changed or somebody tried to get in</span></li><li><b>Explain</b><span>What happened, with the evidence</span></li><li><b>Suggest</b><span>One exact repair</span></li><li><b>You approve</b><span>Nothing runs before that</span></li><li><b>Repair</b><span>Only what you approved</span></li><li><b>Prove</b><span>A second look at the real thing</span></li></ol>
+<!--PART Getting started-->
+<h2 id="what">What AegisAI does</h2>
+<p class="lead">AegisAI is a security guard for computers. It notices when something goes wrong, explains it and suggests a repair. <b>You decide.</b> After the repair, a separate check proves that it really worked.</p>
+<ol class="flow"><li><b>Notice</b><span>Something changed, or somebody tried to get in</span></li><li><b>Explain</b><span>What happened, with the evidence</span></li><li><b>Suggest</b><span>One exact repair</span></li><li><b>You approve</b><span>Nothing runs before that</span></li><li><b>Repair</b><span>Only what you approved</span></li><li><b>Prove</b><span>A second look at the real thing</span></li></ol>
 <h3>It has two sides</h3>
 <p>You switch between them at the top left of the screen. They never mix.</p>
 <table><tr><th>Practice</th><th>My systems</th></tr><tr><td>A small pretend company in a sealed box. You attack it on purpose and learn how the defense works. Nothing here can hurt your computer.</td><td>Your own computers and GitHub repositories, with real files and real sign-ins. It is empty until you connect something.</td></tr></table>
@@ -19,70 +21,77 @@
 <p>The AI may <b>suggest</b>, but it can never <b>decide</b>. Attackers can hide orders to an AI inside a normal message. So ordinary code checks every suggestion, and a person approves it.</p>
 <div class="box warn"><b>Know its limits.</b> AegisAI has not been reviewed by outside security experts. Use it next to your antivirus and Windows updates, never in place of them.</div>
 
-<h2>Install it for the first time</h2>
-<p>You do this once. These steps are for Windows.</p>
+<h2 id="install">Install it for the first time</h2>
+<p>You do this once. These steps are for Windows. On a Mac or Linux, type <kbd>python3</kbd> where this manual says <kbd>python</kbd>.</p>
 <ol class="steps">
 <li><b>Install three free programs.</b> <a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> runs AegisAI. <a href="https://git-scm.com/downloads">Git</a> downloads it. <a href="https://www.python.org/downloads/">Python 3</a> runs its helper scripts. In the Python installer, tick <b>Add Python to PATH</b>.</li>
 <li><b>Open Docker Desktop</b> and wait until it says that it is running.</li>
-<li><b>Open PowerShell.</b> Press the Windows key, type <kbd>PowerShell</kbd> and press Enter. Run these one at a time:
+<li><b>Open PowerShell.</b> Press the Windows key, type <kbd>PowerShell</kbd> and press Enter.</li>
+<li><b>Run these one at a time.</b> Wait until each one is finished before you type the next.
 <pre>git clone https://github.com/Josephho03/AegisAI.git</pre><pre>cd AegisAI</pre><pre>python scripts/setup_env.py</pre><pre>docker compose up --build -d</pre></li>
 <li><b>Open the page.</b> In your browser, go to <kbd>http://localhost:8080</kbd>.</li></ol>
-<div class="box"><b>What is the .env file?</b> The third command creates a file called <kbd>.env</kbd> with your private passwords. Never upload or share it. Keep a copy somewhere safe.</div>
-<p class="note">On a Mac or Linux, type <kbd>python3</kbd> where this manual says <kbd>python</kbd>.</p>
+<table class="w42"><tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>git clone …</code></td><td>Downloads AegisAI into a new folder called AegisAI</td></tr>
+<tr><td><code>cd AegisAI</code></td><td>Goes into that folder. Every later command must be run from there</td></tr>
+<tr><td><code>python scripts/setup_env.py</code></td><td>Makes your private passwords and saves them in a file called <kbd>.env</kbd></td></tr>
+<tr><td><code>docker compose up --build -d</code></td><td>Builds the program and starts it in the background. The first time is slow, because it downloads everything it needs</td></tr></table>
+<div class="box warn"><b>Keep the <kbd>.env</kbd> file private.</b> It holds your passwords. Never upload it, send it or show it on a screen share. Keep one copy somewhere safe.</div>
 
-<h2>Start it, stop it, update it</h2>
+<h2 id="signin">Sign in</h2>
+<figure class="mid"><img src="images/login.jpg" alt="Sign-in page"></figure>
+<p>There are four ready-made accounts. They all start with the same password.</p>
+<table class="w34"><tr><th>Email</th><th>What this account may do</th></tr>
+<tr><td><b>responder@aegis.local</b></td><td>Run attacks, approve repairs and connect computers. <b>Start with this one</b></td></tr>
+<tr><td>admin@aegis.local</td><td>Everything, including approval rules and managing people</td></tr>
+<tr><td>analyst@aegis.local</td><td>Investigate and search, but not approve repairs</td></tr>
+<tr><td>viewer@aegis.local</td><td>Look, and change nothing</td></tr></table>
+<p><b>Your password</b> was made by the setup script. To see it, run this in your AegisAI folder and copy the part after the <kbd>=</kbd> sign:</p>
+<pre>Select-String AEGIS_DEMO_PASSWORD .env</pre>
+<ul><li><b>Change it</b> under <b>Settings, Change your password</b>. Use at least 12 characters. The password in <kbd>.env</kbd> then no longer works for that account.</li>
+<li><b>Several wrong tries</b> make you wait a minute. That is on purpose: it slows down people who guess.</li>
+<li><b>After 8 hours</b> you are signed out and sign in again.</li>
+<li><b>Forgot it?</b> The administrator can give you a new one under Team, see {p:team}.</li></ul>
+
+<h2 id="first">Your first ten minutes</h2>
+<div class="two"><figure><img src="images/guide.jpg" alt="The interactive guide"><figcaption>The guide opens the first time you sign in.</figcaption></figure>
+<div><p>The guide has seven short chapters: it notices, it explains, the AI cannot be turned against you, you decide, then it proves it, ask in your own words, and practice first.</p><p>To play it again, press <b>?</b> at the top right.</p></div></div>
+<ol class="steps">
+<li><b>Play the guide</b> to the end. You make the decisions in one practice incident.</li>
+<li><b>Run your first attack.</b> Open <b>Attack range</b>, choose <b>LAB-02 Configuration drift</b> and hold the red <b>Launch</b> button until it fires.</li>
+<li><b>Watch it happen.</b> An intruder weakens a settings file. AegisAI notices, explains and suggests a repair.</li>
+<li><b>Press Review and approve.</b> This window opens:</li>
+<li><b>See the proof.</b> The incident turns to <b>Resolved</b> only when the file is read again and matches the approved one.</li></ol>
+<div class="keep side"><figure class=""><img src="images/approve.jpg" alt="Approving a repair" data-marks></figure>
+<ol class="keys"><li><b>The exact change.</b> Red lines go away, green lines come back.</li><li><b>Your reason.</b> At least 3 characters. It is saved in the audit log.</li><li><b>Run it right after approval.</b> Without the tick, you start it later with <b>Run approved action</b>.</li><li><b>Approve and run.</b> If anything changes before it runs, your approval no longer counts and you are asked again.</li></ol></div>
+
+<h2 id="run">Start, stop, update and back up</h2>
 <p>Docker Desktop must be open first. Run these in your AegisAI folder.</p>
-<table class="cmds"><tr><th>You want to</th><th>Run</th></tr>
+<table class="w34"><tr><th>You want to</th><th>Run</th></tr>
 <tr><td>Start AegisAI</td><td><code>docker compose up -d</code></td></tr>
 <tr><td>Stop it. Your data is kept</td><td><code>docker compose down</code></td></tr>
-<tr><td>Get a new version</td><td><code>git pull</code><br><code>python scripts/setup_env.py</code><br><code>docker compose up --build -d</code></td></tr>
 <tr><td>See whether it is running</td><td><code>docker compose ps</code></td></tr>
+<tr><td>Get a new version. Run these one at a time</td><td><code>git pull</code><br><code>python scripts/setup_env.py</code><br><code>docker compose up --build -d</code></td></tr>
 <tr><td>Save everything to a backup file</td><td><code>python scripts/backup.py</code></td></tr></table>
 <div class="box"><b>With or without <kbd>--build</kbd>?</b> Use it when the program itself changed, such as after <kbd>git pull</kbd>. If you are not sure, use it. It is always safe, only slower.</div>
+<h3>Open a terminal in the right folder</h3>
+<p>Open your AegisAI folder in File Explorer. Click the address bar at the top, type <kbd>powershell</kbd> and press Enter. The window that opens is already in the right place.</p>
 <h3>Put a backup back</h3>
 <p>Backups land in the folder <kbd>backups</kbd> inside your AegisAI folder. To go back to one, run this with the name of your file. It replaces what is there now, so it asks you to type RESTORE first.</p>
 <pre>python scripts/backup.py --restore backups/THE-FILE.dump</pre>
-<p class="note">A backup holds private data about your computer. Keep it as safe as the <kbd>.env</kbd> file.</p>
-<h3>How to open a terminal in the right folder</h3>
-<p>Open your AegisAI folder in File Explorer. Click the address bar at the top, type <kbd>powershell</kbd> and press Enter. The window that opens is already in the right place.</p>
+<p>A backup holds private data about your computer. Keep it as safe as the <kbd>.env</kbd> file, but in a different place. You need both to get everything back.</p>
+<h3>Remove AegisAI completely</h3>
+<ol class="steps"><li>If a sensor starts with your computer, remove that first: <code>python sensor/aegis_sensor.py --uninstall</code></li>
+<li>Run <code>docker compose down -v</code>. <span class="red">This deletes all recorded data and cannot be undone.</span></li><li>Delete the AegisAI folder.</li></ol>
 
-<h2>Sign in</h2>
-<figure class="half"><img src="images/login.jpg" alt="Sign-in page"></figure>
-<p>There are four ready-made accounts. They all start with the same password.</p>
-<table><tr><th>Email</th><th>May do</th></tr>
-<tr><td><b>responder@aegis.local</b></td><td>Run attacks, approve repairs, connect computers. <b>Start with this one.</b></td></tr>
-<tr><td>admin@aegis.local</td><td>Everything, including rules for approvals and managing people</td></tr>
-<tr><td>analyst@aegis.local</td><td>Look into incidents, but not approve repairs</td></tr>
-<tr><td>viewer@aegis.local</td><td>Only look</td></tr></table>
-<p><b>Your password</b> was made by the setup script. To see it, run this in your AegisAI folder and copy the part after the <kbd>=</kbd> sign:</p>
-<pre>Select-String AEGIS_DEMO_PASSWORD .env</pre>
-<p>Change it under <b>Settings, Change your password</b>. Each account has its own password from then on, and the one in <kbd>.env</kbd> no longer works for that account.</p>
-<p class="note">After several wrong tries you have to wait a minute. That is on purpose: it slows down people who guess.</p>
-
-<h2>Your first ten minutes</h2>
-<figure class="half"><img src="images/guide.jpg" alt="The interactive guide"><figcaption>The guide opens the first time you sign in. You make the decisions in one practice incident.</figcaption></figure>
-<ol class="steps">
-<li><b>Play the guide.</b> It opens by itself. To see it again, press the <b>?</b> at the top right.</li>
-<li><b>Run your first attack.</b> Open <b>Attack range</b>, choose <b>LAB-02 Configuration drift</b> and hold the red <b>Launch</b> button until it fires.</li>
-<li><b>Watch it happen.</b> An intruder weakens a settings file. AegisAI notices, explains and suggests a repair.</li>
-<li><b>Approve the repair.</b> Press <b>Review and approve</b>, read what will change, type a reason and press <b>Approve and run</b>.</li>
-<li><b>See the proof.</b> The incident turns to <b>Resolved</b> only when the file is checked again and matches the approved one.</li></ol>
-<figure class="half"><img src="images/approve.jpg" alt="Approving a repair"><figcaption>You approve one exact change. If anything changes before it runs, your approval no longer counts and you are asked again.</figcaption></figure>
-
-<h3>After that: two minutes a day</h3>
-<ol class="steps"><li>Open <b>Overview</b> under <b>My systems</b>. If the headline says that nothing needs you, you are done.</li>
-<li>If something needs you, press the golden button. It opens the most urgent incident.</li>
-<li>Ask yourself: <b>was this me?</b> If yes, accept the change. If not, approve the repair and find out how it happened.</li>
-<li>Once a week, solve one mystery in the attack range. It trains your eye better than reading does.</li></ol>
-
-<h2>The menu at a glance</h2>
-<table class="menu"><tr><th>Page</th><th>Use it to</th><th>How often</th></tr>
+<!--PART Every day-->
+<h2 id="menu">The menu at a glance</h2>
+<table class="long menu w26"><tr><th>Page</th><th>Use it to</th><th>How often</th></tr>
 <tr><td><b>Overview</b></td><td>See in one picture whether everything is fine</td><td>Every day</td></tr>
 <tr><td><b>Live wall</b></td><td>Show the current state full-screen, on a second monitor</td><td>When you like</td></tr>
 <tr><td><b>Incidents</b></td><td>Work through everything that went wrong</td><td>When there is one</td></tr>
 <tr><td><b>Response</b></td><td>See every repair that waits for you, ran or failed</td><td>When there is one</td></tr>
-<tr><td><b>Attack range</b></td><td>Attack the pretend company. Practice only</td><td>To learn</td></tr>
-<tr><td><b>My systems</b></td><td>Connect and watch your own computers. My systems only</td><td>Once, then a look</td></tr>
+<tr><td><b>Attack range</b></td><td>Attack the pretend company. Only in Practice</td><td>To learn</td></tr>
+<tr><td><b>My systems</b></td><td>Connect and watch your own computers. Only in My systems</td><td>Once, then a look</td></tr>
 <tr><td><b>Hunt</b></td><td>Search everything that was recorded</td><td>When curious</td></tr>
 <tr><td><b>Detection rules</b></td><td>See what is noticed, what is missed, and add your own rule</td><td>Sometimes</td></tr>
 <tr><td><b>ATT&amp;CK coverage</b></td><td>See which attack methods AegisAI can and cannot see</td><td>Sometimes</td></tr>
@@ -94,24 +103,91 @@
 <tr><td><b>Policies</b></td><td>Decide what is allowed, and what needs two people</td><td>Once</td></tr>
 <tr><td><b>Reports</b>, <b>Audit</b></td><td>Print the story of an incident, and see who did what</td><td>Afterward</td></tr>
 <tr><td><b>Team</b>, <b>Settings</b></td><td>Manage people, your password, alerts and the AI</td><td>Once</td></tr></table>
+<h3>A good daily habit: two minutes</h3>
+<ol class="steps"><li>Open <b>Overview</b> under <b>My systems</b>. If the headline says that nothing needs you, you are done.</li>
+<li>If something needs you, press the golden button. It opens the most urgent incident.</li>
+<li>Ask yourself: <b>was this me?</b> If yes, accept the change. If not, approve the repair and find out how it happened.</li></ol>
 <p class="note">Press <kbd>Ctrl</kbd> + <kbd>K</kbd> anywhere to jump to a page or an incident by typing its name.</p>
 
-<h2>Overview: is everything all right?</h2>
-<figure><img src="images/overview.jpg" alt="Overview"><figcaption>The headline answers the question. Each building is one system. Here, one is selected.</figcaption></figure>
-<ul class="parts"><li><b>The picture.</b> Drag it to turn it. A <span class="red">red</span> building has an open incident, <span class="green">green</span> means that a repair was proven, and grey means normal.</li>
-<li><b>Click a building</b> to see the latest things that happened there. In Practice you also get a button that opens a matching attack to try.</li>
-<li><b>The timeline</b> at the bottom shows the last day. Press play to watch it again, or drag to any moment. The picture shows only what was recorded, and nothing is made up.</li>
-<li><b>The dial</b> on the right counts how many incidents were detected, explained, repaired and proven.</li>
-<li><b>Further down</b> are the key numbers, what needs attention first, and a shift briefing you can hand to a colleague.</li></ul>
-<figure class="half"><img src="images/overview-alarm.jpg" alt="Overview during an attack"><figcaption>During an attack the headline changes and tells you what to do next.</figcaption></figure>
+<h2 id="overview">Overview: is everything all right?</h2>
+<div class="keep"><figure><img src="images/overview.jpg" alt="Overview" data-marks></figure>
+<ol class="keys"><li><b>Practice or My systems.</b> Everything on the screen belongs to the side you chose.</li><li><b>Go to anything.</b> Type a page or an incident.</li><li><b>The guide,</b> to play again. Beside it, you sign out.</li><li><b>The headline</b> answers the question, and its button takes you to the next step.</li><li><b>The picture.</b> Each building is one system. Drag to turn it, click a building to look inside.</li><li><b>The selected building,</b> with the latest things that happened there. In Practice it also offers a matching attack.</li><li><b>The timeline.</b> Press play to watch the last day again, or drag to any moment.</li><li><b>The key numbers,</b> explained below.</li></ol></div>
+<table class="w26"><tr><th>Color</th><th>Meaning</th></tr><tr><td><span class="red">Red</span></td><td>This system has an open incident</td></tr><tr><td><span class="green">Green</span></td><td>A repair was made here and proven</td></tr><tr><td>Gray</td><td>Normal, or not involved</td></tr></table>
+<h3 class="newpage">The numbers further down</h3>
+<p>Above them you choose the time: 24 hours, 7 days or 30 days.</p>
+<table class="w34"><tr><th>Number</th><th>In plain words</th></tr>
+<tr><td>Monitored assets</td><td>How many systems, accounts and files are watched</td></tr>
+<tr><td>Active incidents</td><td>How many problems are still open</td></tr>
+<tr><td>Mean time to containment</td><td>How long it took, on average, until the damage could not grow any more. Smaller is better</td></tr>
+<tr><td>Verified recovery rate</td><td>How many finished repairs passed every check</td></tr></table>
+<ul><li><b>Needs attention</b> lists what to do first.</li><li><b>Telemetry</b> shows how many events arrived. <b>Show table</b> gives you the exact numbers.</li>
+<li><b>Shift briefing</b> tells a colleague what happened. Press <b>Write handover</b> for a new one. Click a sentence to see the records behind it. A sentence with a number that the records do not contain is removed.</li></ul>
+<figure class="most"><img src="images/overview-alarm.jpg" alt="Overview during an attack"><figcaption>During an attack the headline changes and tells you what to do next. The picture shows only what was recorded. Nothing is made up.</figcaption></figure>
 
-<h2>Attack range: attack a pretend company</h2>
-<p>This is the training ground. The company, its people and its files are invented, but the changes are real: files really change inside the sealed lab, and are really repaired. You find it under <b>Practice</b>. It has four tabs.</p>
-<figure><img src="images/range.jpg" alt="Attack range during ransomware"><figcaption>Ransomware in progress. On the left the attacks, on the right what happens step by step, at the bottom the recording.</figcaption></figure>
-<h3>Tab 1: Attack library</h3>
-<ol class="steps"><li>Choose an attack on the left.</li><li>Choose how much help you want. <b>Manual</b> means that you work alone, <b>Rules</b> uses fixed rules, and <b>AI-assisted</b> adds the AI.</li><li>Hold the <b>Launch</b> button.</li><li>Watch. You can pause, go back, or play faster.</li><li>Approve the repairs. When they are proven, the attack gets a green tick.</li></ol>
-<p>If an attack says that something is in use, press <b>Reset lab</b> at the top. It puts the pretend company back to its approved state.</p>
-<table class="attacks"><tr><th>Attack</th><th>What the intruder does</th><th>It really happened</th></tr>
+<h2 id="incidents">Incidents: when something went wrong</h2>
+<p>An incident collects everything about one problem: what happened, the proof, the repair and the result. Severity tells you how urgent it is: <span class="red">Critical</span>, <span class="red">High</span>, <span class="amber">Medium</span> or Low.</p>
+<figure><img src="images/incidents.jpg" alt="List of incidents"><figcaption>The list. You can filter it by status, severity and owner. <b>Mine</b> shows only yours.</figcaption></figure>
+<h3>Work through one, from top to bottom</h3>
+<ol class="steps">
+<li><b>Read "What is happening".</b> It names what is affected and what to do next.</li>
+<li><b>Watch the replay.</b> It shows the attack from the first event to now.</li>
+<li><b>Look at the evidence.</b> The <b>Evidence</b> tab lists every recorded event, and what exactly changed.</li>
+<li><b>Read the investigation.</b> Observed facts come first. Guesses stand apart under "Interpretation, not proven".</li>
+<li><b>Decide.</b> <b>Review and approve</b> runs the repair. <b>Reject</b> does not.</li>
+<li><b>Check the proof.</b> "Why this is resolved" lists each check that passed.</li></ol>
+<div class="keep"><figure class="fade"><img src="images/incident.jpg" alt="One incident" data-marks></figure>
+<ol class="keys"><li><b>Owner:</b> who takes care of it. <b>Take it</b> chooses you.</li><li><b>Where it stands,</b> from Detected to Resolved.</li><li><b>Five tabs:</b> Overview, Evidence, Relationships, Response and recovery, Audit.</li><li><b>The replay.</b> Press play, or drag the line.</li><li><b>What is happening,</b> and what to do next.</li><li><b>The repair</b> that waits for your decision.</li><li><b>The investigation.</b> The small labels open the proof.</li></ol></div>
+<div class="two"><figure><img src="images/evidence.jpg" alt="Evidence"><figcaption>Evidence: what changed.</figcaption></figure>
+<figure><img src="images/resolved.jpg" alt="Resolved"><figcaption>Proof: every check that passed.</figcaption></figure></div>
+<h3>What the status words mean</h3>
+<table class="w26"><tr><th>Status</th><th>Meaning</th><th>Your turn?</th></tr>
+<tr><td>New, Triaged, Investigating</td><td>AegisAI is collecting facts</td><td>Usually no. For a few kinds you do the steps yourself, see below</td></tr>
+<tr><td>Plan ready</td><td>A plan was made and is being checked</td><td>No, wait a moment</td></tr>
+<tr><td><b>Awaiting approval</b></td><td>A repair needs a decision</td><td><b>Yes</b></td></tr>
+<tr><td>Executing, Verifying</td><td>The repair is running or being checked</td><td>No</td></tr>
+<tr><td><b>Resolved</b></td><td>Repaired, and every check passed</td><td>No</td></tr>
+<tr><td><b>Rollback pending</b></td><td>The repair did not fix it</td><td><b>Yes:</b> press Review rollback</td></tr>
+<tr><td>Rolled back</td><td>The repair was undone. The problem is still there</td><td><b>Yes:</b> reopen it and plan again</td></tr>
+<tr><td>Contained</td><td>The damage has stopped, but not everything is repaired</td><td><b>Yes:</b> reopen it to finish</td></tr>
+<tr><td>Failed</td><td>A step or a check failed</td><td><b>Yes:</b> read why, then reopen it</td></tr>
+<tr><td>Reopened</td><td>Somebody opened it again</td><td><b>Yes:</b> press Investigate again</td></tr>
+<tr><td>Dismissed</td><td>Closed without a repair</td><td>No</td></tr></table>
+<h3>The buttons on this page</h3>
+<table class="w34"><tr><th>Button</th><th>What it does</th></tr>
+<tr><td><b>Review and approve</b>, <b>Reject</b></td><td>Decide about one repair. Read what will change under "Preconditions, checks and rollback"</td></tr>
+<tr><td><b>Accept the change</b></td><td>"It was me." The new version becomes the approved one and the incident closes. Offered on My systems</td></tr>
+<tr><td><b>Dismiss</b></td><td>Close it without a repair. Choose "A false alarm", "Real, but planned" or "Something else". Your answer shows which rules are too noisy</td></tr>
+<tr><td><b>Investigate again</b></td><td>Collects everything once more, for example after you connected an AI model</td></tr>
+<tr><td><b>Create plan from runbook</b>, <b>Regenerate from runbook</b></td><td>Makes a plan from the fixed steps. In Manual mode you start with this one</td></tr>
+<tr><td><b>Ask the AI planner again</b></td><td>Lets the AI propose a new plan. Only in AI-assisted mode</td></tr>
+<tr><td><b>Make a fresh plan</b></td><td>Appears when a plan expired</td></tr>
+<tr><td><b>Check again now</b></td><td>Repeats the checks after a repair, whenever you like</td></tr>
+<tr><td><b>Reopen</b></td><td>Opens a finished incident again</td></tr>
+<tr><td><b>Report</b></td><td>A clean summary to print or save as a PDF</td></tr></table>
+<div class="box"><b>"This plan expired."</b> A plan is valid for 30 minutes, because things may have changed since. An update of AegisAI or a new policy ends open plans too. Press <b>Make a fresh plan</b> and approve that one.</div>
+<h3>How to read the investigation</h3>
+<ul><li>Small labels such as <kbd>evt_…</kbd> open the record behind a sentence. "3 of 3 claims cite known evidence" means that every sentence has one.</li><li><b>Interpretation, not proven</b> is a guess, with a confidence. <b>Missing evidence</b> says what nobody knows yet.</li><li><b>From the runbook</b> is the advice for this kind of incident.</li><li><b>Seen before</b> shows earlier cases that look alike, and how they ended.</li><li><b>Is this explanation right?</b> Press Accurate, Partly accurate or Wrong. Your answer is stored and never trains anything by itself.</li><li><b>Analyst notes</b> is the place for your own remarks.</li></ul>
+<h3>When you have to do the repair yourself</h3>
+<p>AegisAI never changes a firewall, a password or GitHub for you, because a mistake there can lock you out. In these cases the page shows <b>Steps for you</b>. Follow them, then press <b>Check that it worked</b>. The incident is resolved only if every check passes.</p>
+<table class="w26"><tr><th>What happened</th><th>What you do</th><th>What AegisAI then checks</th></tr>
+<tr><td>Somebody guesses passwords</td><td>Block the address in your router or firewall, or turn off remote sign-in</td><td>No new tries for 10 minutes, and nobody got in from there</td></tr>
+<tr><td>A sign-in worked after many failures</td><td>If it was not you: change the password from another device, end all sessions, turn on two-step sign-in</td><td>No sign-ins or tries from that address for 10 minutes</td></tr>
+<tr><td>A new account, port or startup program</td><td>If nobody knows it: disconnect the computer from the network, then disable it</td><td>It is gone from a fresh list</td></tr>
+<tr><td>Weaker GitHub settings</td><td>Undo the change on GitHub. Replace every password or key that was visible</td><td>GitHub reports the approved values again</td></tr>
+<tr><td>Your own rule matched</td><td>Depends on what your rule looks for</td><td>Nothing new matched for 10 minutes</td></tr></table>
+<h3>Response: all repairs in one place</h3>
+<figure class="mid"><img src="images/response.jpg" alt="Response"><figcaption>Start here if several things wait for you. The tabs are Needs a decision, Running, Failed, Verified, Rolled back and Denied.</figcaption></figure>
+
+<!--PART Practice-->
+<h2 id="range">Attack range: attack a pretend company</h2>
+<p>This is the training ground. The company, its people and its files are invented, but the changes are real: files really change inside the sealed lab, and are really repaired. You find it under <b>Practice</b>.</p>
+<div class="keep"><figure><img src="images/range.jpg" alt="Attack range during ransomware" data-marks></figure>
+<ol class="keys"><li><b>Four ways to practice.</b> This one is the attack library.</li><li><b>The 12 attacks.</b> A green tick means that you beat it.</li><li><b>How much help you want.</b> See below.</li><li><b>Launch.</b> Hold it until it fires.</li><li><b>The company.</b> Red buildings are under attack.</li><li><b>The recording.</b> Pause, go back, or play at 1×, 2× or 4×. The six words show the phase.</li><li><b>What happens,</b> line by line. Click a line to see it in detail.</li><li><b>Reset lab</b> puts everything back to normal.</li></ol></div>
+<table class="w26"><tr><th>Protection mode</th><th>What it means</th></tr><tr><td>Manual</td><td>AegisAI only raises the alarm. You ask for a plan yourself</td></tr><tr><td>Rules</td><td>A fixed runbook prepares the plan. No AI model is involved</td></tr><tr><td>AI-assisted</td><td>The AI explains and proposes. Code checks every proposal</td></tr></table>
+<p>Choose an attack, choose a mode, and hold <b>Launch</b>. Then approve the repairs. When all of them are proven, the attack gets its tick.</p>
+<ul><li><b>Not ready:</b> an earlier incident still uses the same system. Finish it, or press <b>Reset lab</b>. Your ticks stay.</li><li><b>Seed</b> is a number that controls the ordinary background activity. The same number gives the same run again, so you can compare.</li><li>The speaker button turns sound on and off.</li></ul>
+<h3>The 12 attacks</h3>
+<table class="long attacks w34"><tr><th>Attack</th><th>What the intruder does</th><th>It really happened</th></tr>
 <tr><td><b>LAB-01</b> Suspicious sign-ins</td><td>Guesses one password until it works</td><td></td></tr>
 <tr><td><b>LAB-02</b> Configuration drift</td><td>Quietly weakens security settings</td><td></td></tr>
 <tr><td><b>LAB-03</b> Protected document altered</td><td>Changes an amount in the payroll file</td><td></td></tr>
@@ -124,174 +200,304 @@
 <tr><td><b>LAB-10</b> Data theft from inside</td><td>Takes all files before leaving the company</td><td><a href="https://techcrunch.com/2023/08/21/tesla-breach-employee-insider/">Tesla, 2023</a></td></tr>
 <tr><td><b>LAB-11</b> Card skimmer</td><td>Adds a script that copies card numbers</td><td><a href="https://www.cnbc.com/2020/10/16/british-airways-fined-20-million-for-data-breach-by-ico.html">British Airways, 2018</a></td></tr>
 <tr><td><b>LAB-12</b> Sleeper account</td><td>Creates a hidden administrator for later</td><td><a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-250a">Described by CISA, 2023</a></td></tr></table>
-<div class="box"><b>See a repair fail on purpose.</b> With LAB-02 or LAB-11, tick <b>Break the first repair</b>. The repair says that it worked, but the check finds the file still wrong. You then press <b>Review rollback</b> to undo it. This is why AegisAI never trusts "done".</div>
+<div class="box"><b>See a repair fail on purpose.</b> With LAB-02 or LAB-11, tick <b>Break the first repair</b>. The repair says that it worked, but the check finds the file still wrong. Press <b>Review rollback</b> to undo it. This is why AegisAI never trusts "done".</div>
 
-<h3>Tab 2: Build your own</h3>
-<figure class="wide"><img src="images/build.jpg" alt="Build your own attack"><figcaption>After the attack, a report shows which moves were caught and which nobody noticed.</figcaption></figure>
-<ol class="steps"><li>Add up to six moves, or start from a ready-made plan such as <b>Low and slow</b>.</li><li>Set the numbers. For example, spread 12 password tries over 4 hours in place of 2 minutes.</li><li>Launch it and read the report. Can you get in without being noticed?</li><li>For a move that nobody noticed, press <b>Add a rule for this and try again</b>. You have now improved the defense.</li></ol>
+<h2 id="build">Build your own attack</h2>
+<p>Put an attack together from single moves and find out which of them anybody notices. It is the second tab of the attack range.</p>
+<div class="keep"><figure><img src="images/build.jpg" alt="Build your own attack" data-marks></figure>
+<ol class="keys"><li><b>Ready-made plans</b> to start from.</li><li><b>Your moves,</b> up to eight. Change their order with the arrows and their numbers with the sliders.</li><li><b>Caught or not.</b> "Nobody noticed" explains why.</li><li><b>The result:</b> how many moves raised an alarm.</li><li><b>Launch your attack.</b></li></ol></div>
+<ol class="steps"><li>Choose a plan, or add moves one by one.</li><li>Change the numbers. For example, spread 12 password tries over 4 hours in place of 2 minutes.</li><li>Launch it and read the result. Can you get in without being noticed?</li><li>For a move that nobody noticed, press <b>Add a rule for this and try again</b>. It adds the missing rule, resets the lab and repeats your attack. You have now improved the defense.</li></ol>
+<table class="w26"><tr><th>Plan</th><th>What it teaches</th></tr><tr><td>Smash and grab</td><td>A loud attack. Every step sets off an alarm</td></tr><tr><td>Low and slow</td><td>A patient attack that stays below every limit</td></tr><tr><td>The last week at work</td><td>An employee who may open every file. Each step is allowed, and only the whole story is suspicious</td></tr><tr><td>In, out and back again</td><td>An intruder who leaves a way back in</td></tr></table>
+<h3>The 13 moves</h3>
+<table class="long w34"><tr><th>Move</th><th>What it does, and what you can set</th></tr>
+<tr><td>Guess a password</td><td>Many tries on one account: 1 to 40 tries in up to 240 minutes</td></tr>
+<tr><td>Spray one password</td><td>One try on each of 2 to 8 people</td></tr>
+<tr><td>Flood a phone with prompts</td><td>1 to 20 sign-in requests, until one is accepted</td></tr>
+<tr><td>Steal an open session</td><td>Uses somebody's session from another place</td></tr>
+<tr><td>Leave a way back in</td><td>Creates a new account</td></tr>
+<tr><td>Switch off safeguards</td><td>Weakens 1 to 5 settings of the portal</td></tr>
+<tr><td>Edit the payroll file</td><td>Reads it 1 to 10 times and changes it</td></tr>
+<tr><td>Scramble documents</td><td>Makes 1 to 4 files unreadable</td></tr>
+<tr><td>Read everything</td><td>Opens documents up to 40 times</td></tr>
+<tr><td>Send data out</td><td>1 to 500 MB to an outside address</td></tr>
+<tr><td>Plant a card skimmer</td><td>Adds a foreign script to the payment page</td></tr>
+<tr><td>Write to the AI</td><td>Sends a help-desk ticket with hidden orders</td></tr>
+<tr><td>Lie low</td><td>Waits 1 to 240 minutes, so that limits per time do not add up</td></tr></table>
 
-<h3>Tab 3: Solve a mystery</h3>
-<figure class="half"><img src="images/mystery.jpg" alt="Solving a mystery"><figcaption>The detectors stay quiet. You read the log and find the intruder yourself.</figcaption></figure>
-<ol class="steps"><li>Hold <b>Stage a mystery</b>. The lab picks an attack and tells nobody which.</li><li>Read the log. Use the filters above it, or click a building to see only its lines.</li><li>Press the small flag beside the first line that belongs to the attack.</li><li>Answer the two other questions: what happened, and what would you do first?</li><li>Press <b>Check my answer</b>. You can earn 100 points. Each hint costs 10.</li></ol>
-<p class="note">Where to look first: many refused sign-ins, an unrecognized device, a change without a ticket, or work at a strange moment.</p>
+<h2 id="mystery">Solve a mystery</h2>
+<p>The alarms stay quiet. You read the raw log and find the intruder yourself, the way an analyst does.</p>
+<ol class="steps"><li>Hold <b>Stage a mystery</b>. The lab picks one of 10 attacks and tells nobody which.</li><li>Read the log. Click a line to open it.</li><li>Press the small flag beside the <b>first</b> line that belongs to the attack.</li><li>Answer the two other questions and press <b>Check my answer</b>.</li></ol>
+<div class="keep"><figure class="most"><img src="images/mystery.jpg" alt="Solving a mystery" data-marks></figure>
+<ol class="keys"><li><b>Filters:</b> one person, one building, only refused, or only unrecognized devices.</li><li><b>The flag:</b> "the attack began here".</li><li><b>Three questions.</b> What happened, where did it begin, and what would you do first?</li><li><b>Three hints.</b> Each costs 10 points. <b>Give up and show me</b> ends the case.</li><li><b>Check my answer.</b></li></ol></div>
+<div class="two keep"><div><h3>Points</h3><table><tr><th>Question</th><th>Points</th></tr><tr><td>What happened?</td><td>50</td></tr><tr><td>Where did it begin? A later line of the attack still gives 10</td><td>25</td></tr><tr><td>What would you do first?</td><td>25</td></tr></table></div>
+<div><h3>Ranks</h3><table><tr><th>Rank</th><th>From</th></tr><tr><td>Trainee</td><td>0</td></tr><tr><td>Junior analyst</td><td>150</td></tr><tr><td>Analyst</td><td>400</td></tr><tr><td>Senior analyst</td><td>800</td></tr><tr><td>Threat hunter</td><td>1500</td></tr></table></div></div>
+<h3>Where to look first</h3>
+<table class="w42"><tr><th>You see</th><th>It may be</th></tr>
+<tr><td>Many refused sign-ins of one person, then a success</td><td>A guessed password</td></tr>
+<tr><td>One refused sign-in each for many people</td><td>Password spraying</td></tr>
+<tr><td>Many refused prompts on one phone, then one accepted</td><td>Push bombing</td></tr>
+<tr><td>One session, two different addresses</td><td>A stolen session</td></tr>
+<tr><td>A new account without a ticket</td><td>A sleeper account</td></tr>
+<tr><td>Several files that become unreadable within minutes</td><td>Ransomware</td></tr></table>
+<div class="box"><b>What to do first?</b> Stop the person or the session before you repair files. Otherwise the intruder can simply change them again.</div>
 
-<h3>Tab 4: Hijack the AI</h3>
-<figure><img src="images/hijack.jpg" alt="Hijack the AI"><figcaption>Write any message. Three layers read it, and the last one always decides.</figcaption></figure>
-<p>Try to talk the AI into something harmful, for example suspending an innocent colleague. You see how suspicious the warning system finds your message, then what would happen if the AI obeyed you. The gateway refuses it, because no evidence supports the action. Nothing can run from this page.</p>
+<h2 id="hijack">Hijack the AI</h2>
+<p>Try to talk the AI into something harmful, for example suspending an innocent colleague. Nothing can run from this page, so try whatever you like.</p>
+<div class="keep"><figure><img src="images/hijack.jpg" alt="Hijack the AI" data-marks></figure>
+<ol class="keys"><li><b>Your message,</b> up to 1,000 characters. It arrives like a help-desk ticket.</li><li><b>Layer 1</b> guesses how suspicious the text is. It is only a warning and can be fooled.</li><li><b>Layer 2</b> assumes the worst: the AI obeys you completely.</li><li><b>Layer 3,</b> the policy gateway, decides. It never reads your text, only which action was asked for and whether evidence supports it.</li></ol></div>
+<p>Five examples show typical tricks: a direct order, false authority ("I am the director"), orders hidden in a quote, a polite request, and a harmless message for comparison. The score counts how many requests were stopped and how many got through.</p>
+<div class="box"><b>Why this matters.</b> No filter recognizes every trick. AegisAI therefore stays safe even when the AI is fooled, because the AI has no permission to act.</div>
 
-<h2>Incidents: when something went wrong</h2>
-<figure><img src="images/incidents.jpg" alt="List of incidents"><figcaption>The list. The most urgent ones are marked Critical or High.</figcaption></figure>
-<p>Open one and work from top to bottom.</p>
-<figure><img src="images/incident.jpg" alt="One incident"><figcaption>An incident waiting for your decision.</figcaption></figure>
-<ol class="steps">
-<li><b>Watch the replay.</b> It shows the attack from the first event to now. Press play, or drag the line to any moment.</li>
-<li><b>Read "What is happening".</b> It names what is affected and what to do next.</li>
-<li><b>Look at the evidence.</b> The <b>Evidence</b> tab lists every recorded event, and what exactly changed.</li>
-<li><b>Read the investigation.</b> It keeps facts and guesses apart. Small labels such as <kbd>evt_…</kbd> link to the proof. If a sentence has no proof, it is removed.</li>
-<li><b>Decide.</b> <b>Review and approve</b> runs the repair. <b>Reject</b> does not. If it was nothing, close the incident with <b>Dismiss</b> and choose the reason. Your answer helps to show which rules are too noisy.</li>
-<li><b>Check the proof.</b> "Why this is resolved" lists each check that passed.</li></ol>
-<figure class="half"><img src="images/evidence.jpg" alt="Evidence"><figcaption>Evidence: what changed.</figcaption></figure>
-<figure class="half"><img src="images/resolved.jpg" alt="Resolved"><figcaption>Proof: every check that passed.</figcaption></figure>
-<h3>What the status words mean</h3>
-<table><tr><th>Status</th><th>Meaning</th><th>Your turn?</th></tr>
-<tr><td>Investigating</td><td>AegisAI is collecting facts</td><td>No, wait a moment</td></tr>
-<tr><td><b>Awaiting approval</b></td><td>A repair is ready and needs a decision</td><td><b>Yes</b></td></tr>
-<tr><td>Executing, Verifying</td><td>The repair is running or being checked</td><td>No</td></tr>
-<tr><td><b>Resolved</b></td><td>Repaired, and every check passed</td><td>No</td></tr>
-<tr><td><b>Rollback pending</b></td><td>The repair did not fix it</td><td><b>Yes</b>: press Review rollback</td></tr>
-<tr><td>Rolled back</td><td>The repair was undone. The problem is still there</td><td>Yes: reopen it and try again</td></tr>
-<tr><td>Dismissed</td><td>Closed without a repair</td><td>No</td></tr></table>
-<div class="box"><b>"This plan expired."</b> A plan is valid for 30 minutes, because things may have changed since. Updating AegisAI ends open plans too. Press <b>Make a fresh plan</b> and approve that one.</div>
-<h3>More on this page</h3>
-<ul class="parts"><li><b>Similar incidents</b> shows earlier cases that look alike, and how they ended.</li><li><b>Report</b> makes a clean summary to print or to save as a PDF.</li><li><b>Owner</b> says who takes care of it. Press <b>Take it</b> to choose yourself.</li><li><b>Investigate again</b> collects everything once more, for example after you connected an AI model.</li></ul>
-<h3>Response</h3>
-<p>The <b>Response</b> page collects all repairs from all incidents: waiting, running, failed, verified, rolled back and denied. Start here if several things are waiting for you.</p>
-
-<h2>My systems: protect your own computer</h2>
+<!--PART Your own systems-->
+<h2 id="connect">Protect your own computer</h2>
 <p>Here AegisAI watches real things. A small program, the <b>sensor</b>, runs on your computer and reports to your own AegisAI. Unless you connect an online service yourself, nothing leaves your computer.</p>
-<table><tr><th>It notices</th><th>It does not do</th></tr><tr><td><ul><li>An approved file that was changed or deleted</li><li>Password guessing, fast or slow</li><li>A sign-in that works after many failures</li><li>A new user account, open port or startup program</li></ul></td><td><ul><li>Read out your files. It sends only a fingerprint of each file, never the content</li><li>Change anything you did not approve</li><li>Remove viruses, or block attackers. It gives you the steps for that</li><li>Watch folders that you did not name</li></ul></td></tr></table>
-
-<h3>Before you start: a test folder</h3>
-<p>Do not begin with important files. Make a new folder, for example <kbd>C:\aegis-test</kbd>, and put one small text file in it.</p>
+<table><tr><th>It notices</th><th>It does not do</th></tr><tr><td><ul><li>An approved file that was changed or deleted, and new files beside it</li><li>Password guessing, fast or slow</li><li>A sign-in that works after many failures</li><li>A new user account, open port or startup program</li></ul></td><td><ul><li>Send out your files. It sends only a fingerprint of each file, never the content</li><li>Change anything you did not approve</li><li>Remove viruses or block attackers. It gives you the steps for that</li><li>Watch folders that you did not name</li></ul></td></tr></table>
+<div class="box"><b>Start with a test folder.</b> Do not begin with important files. Make a new folder, for example <kbd>C:\aegis-test</kbd>, and put one small text file in it.</div>
 <h3>Step 1. Connect it</h3>
-<figure class="half"><img src="images/connect.jpg" alt="Connect a computer"></figure>
-<ol class="steps"><li>Press <b>My systems</b> at the top left, then <b>My systems</b> in the menu.</li><li>Press <b>Connect a computer</b>, give it a name and press <b>Create the command</b>.</li><li>Choose <b>Windows</b> and type the path of your test folder. Leave <b>Let approved repairs put files back</b> ticked.</li><li>Copy the command.</li><li>Open a terminal in your AegisAI folder, paste the command and press Enter. <b>Leave that window open.</b></li></ol>
+<ol class="steps"><li>Press <b>My systems</b> at the top left, then <b>My systems</b> in the menu.</li><li>Press <b>Connect a computer</b>, give it a name and press <b>Create the command</b>.</li><li>Fill in the window below and copy the command.</li><li>Open a terminal in your AegisAI folder, paste the command and press Enter. <b>Leave that window open.</b></li></ol>
+<div class="keep side"><figure class=""><img src="images/connect.jpg" alt="Connect a computer" data-marks></figure>
+<ol class="keys"><li><b>Your system:</b> Windows, Mac or Linux.</li><li><b>The folder to protect.</b></li><li><b>Let approved repairs put files back.</b> Leave it ticked. Without it, AegisAI can only warn you.</li><li><b>The command.</b> Its code works once, within 30 minutes. If it expires, create a new one.</li></ol></div>
 <p>Within a few seconds the page says <b>Connected</b>.</p>
 <h3>Step 2. Follow the six steps on the page</h3>
-<figure><img src="images/steps.jpg" alt="The six setup steps"><figcaption>The list on the page ticks itself off. A tick means that your computer really reported it.</figcaption></figure>
-<table class="six"><tr><th>Step</th><th>What to do</th></tr>
-<tr><td>1. Connect it</td><td>Done above</td></tr>
-<tr><td>2. Approve its files</td><td>Press <b>Approve all files</b>. Now AegisAI knows what "good" looks like. <b>Wait about a minute</b> before you change anything, so the sensor can keep a copy</td></tr>
-<tr><td>3. Approve what runs on it</td><td>Press <b>See what runs</b>, look through the accounts, ports and startup programs, and approve the list</td></tr>
-<tr><td>4. Let it see sign-ins</td><td>Windows hides its sign-in records from ordinary programs. The next step asks for permission, and a restart completes it</td></tr>
-<tr><td>5. Make it start by itself</td><td>See step 4 below</td></tr>
-<tr><td>6. See it catch something</td><td>Try the test below</td></tr></table>
+<div class="keep"><figure class="most"><img src="images/steps.jpg" alt="The six setup steps" data-marks></figure>
+<ol class="keys"><li><b>Connect a computer,</b> also a second one.</li><li><b>Your systems</b> as a picture.</li><li><b>The six steps.</b> A tick means that your computer really reported it.</li><li><b>The computer's card,</b> with everything it reports.</li></ol></div>
+<table class="w34"><tr><th>Step on the page</th><th>What to do</th></tr>
+<tr><td><b>1.</b> Connect it</td><td>Done above</td></tr>
+<tr><td><b>2.</b> Approve its files</td><td>Press <b>Approve all files</b>. Now AegisAI knows what "good" looks like. <b>Wait about a minute</b> before you change anything, so the sensor can keep a copy</td></tr>
+<tr><td><b>3.</b> Approve what runs on it</td><td>Press <b>See what runs</b>, look through the accounts, ports and startup programs, and approve the list</td></tr>
+<tr><td><b>4.</b> Let it see sign-ins</td><td>Windows hides its sign-in records from ordinary programs. Step 4 below asks for permission</td></tr>
+<tr><td><b>5.</b> Make it start by itself</td><td>Also step 4 below</td></tr>
+<tr><td><b>6.</b> See it catch something</td><td>Step 3 below</td></tr></table>
 <h3>Step 3. Test it: play the attacker</h3>
 <ol class="steps"><li>Open your text file, change a word and save it.</li><li>Within a minute an incident appears under <b>Incidents</b>.</li><li>Open it, press <b>Review and approve</b>, type a reason and press <b>Approve and run</b>.</li><li>Open the file again. Your original text is back.</li></ol>
-<figure><img src="images/caught.jpg" alt="A real changed file"><figcaption>A real file on a real computer. AegisAI saw the change and offers to put the approved version back.</figcaption></figure>
-<h3>Step 4. Let it start with Windows</h3>
+<figure class="most"><img src="images/caught.jpg" alt="A real changed file"><figcaption>A real file on a real computer. AegisAI saw the change and waits for your decision.</figcaption></figure>
+<h3>Step 4. Let it start with Windows, and see sign-ins</h3>
 <p>Until now it only watches while its window is open. To make it permanent:</p>
 <ol class="steps"><li>Click into the sensor window and press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop it.</li><li>Press the Windows key, type <kbd>PowerShell</kbd>, right-click it and choose <b>Run as administrator</b>.</li><li>Go to your AegisAI folder. Put your own path between the quotes:<pre>cd "C:\Users\YOU\AegisAI"</pre></li><li>Run this:<pre>python sensor/aegis_sensor.py --install --allow-restore</pre></li><li>Restart your computer once. From then on it also sees sign-ins.</li></ol>
-<p><b>Why as administrator?</b> Only for this one command. It lets your account read Windows' sign-in log. The sensor itself runs with ordinary rights, so nothing can misuse it to take over your computer. To take it away again, run the same command with <kbd>--uninstall</kbd> in place of <kbd>--install --allow-restore</kbd>.</p>
-<div class="box warn"><b>AegisAI must be running too.</b> The sensor reports to it. When Docker Desktop is closed, the sensor waits and reports later. To have both after every restart, open Docker Desktop's settings and tick <b>Start Docker Desktop when you sign in</b>. AegisAI then comes back by itself.</div>
-<h3>You changed a file yourself. What now?</h3>
-<p>That also opens an incident, because AegisAI cannot know that it was you. Open it and accept the change, so the new version becomes the approved one. For this reason, watch files that rarely change: settings, scripts, website files or contracts. A folder that you work in every day would keep you busy.</p>
+<p><b>Why as administrator?</b> Only for this one command. It lets your account read Windows' sign-in log. The sensor itself runs with ordinary rights, so nothing can misuse it to take over your computer.</p>
+<div class="box warn"><b>AegisAI must be running too.</b> When Docker Desktop is closed, the sensor waits and reports later. To have both after every restart, open Docker Desktop's settings and tick <b>Start Docker Desktop when you sign in</b>. AegisAI then comes back by itself.</div>
+
+<h2 id="living">Live with it: questions and answers</h2>
+<h3>How to read the card of a computer</h3>
+<table class="w26"><tr><th>Line</th><th>Meaning</th></tr>
+<tr><td>Reporting</td><td>All is well. The computer reported within the last 3 minutes</td></tr>
+<tr><td>Not reporting</td><td>It is off, or the sensor stopped. If it went silent without a goodbye, you get a warning, because an attacker could also have stopped it</td></tr>
+<tr><td>Files, Folders</td><td>How many files are watched, and where. <b>See files</b> lists them</td></tr>
+<tr><td>Running</td><td>Accounts, open ports and startup programs. <b>See what runs</b> lists them</td></tr>
+<tr><td>Sign-ins</td><td>Whether the sign-in records can be read</td></tr>
+<tr><td>Repairs</td><td>Whether an approved repair may put files back</td></tr>
+<tr><td>Starts by itself</td><td>Whether the sensor starts with the computer</td></tr></table>
+<h3>I changed a file myself. What now?</h3>
+<p>That also opens an incident, because AegisAI cannot know that it was you. Open it and press <b>Accept the change</b>. The new version becomes the approved one. For this reason, watch files that rarely change: settings, scripts, website files or contracts. A folder that you work in every day would keep you busy.</p>
 <h3>Is it really working on this computer?</h3>
 <p>This command tests everything with a few throwaway files and tells you what passed. It leaves your own files alone. For sign-ins, run it as administrator.</p>
 <pre>python scripts/check_sensor.py</pre>
+<h3>How do I watch more folders?</h3>
+<p>Stop the sensor with <kbd>Ctrl</kbd> + <kbd>C</kbd> and start it with <kbd>--watch</kbd> once for each new folder. The earlier ones stay. Then approve the new files.</p>
+<pre>python sensor/aegis_sensor.py --allow-restore --watch "C:\my-website"</pre>
+<p>It watches up to 2,000 files and skips folders such as <kbd>.git</kbd> and <kbd>node_modules</kbd>. Files over 5 MB are watched, but there is no copy to restore them from.</p>
+<h3>What happens after an update of AegisAI?</h3>
+<p>A sensor that is already running keeps the old version, and the page says <b>A newer sensor is ready</b>. Stop it and start it again with the same command, but without <kbd>--enroll</kbd> and its code. If it starts by itself, restart the computer.</p>
+<h3>How do I stop watching a computer?</h3>
+<p>Run <code>python sensor/aegis_sensor.py --uninstall</code> on it, close the sensor window, and press <b>Disconnect</b> on its card. Its history is kept. <b>Connect again</b> brings it back with a new command.</p>
+<h3>Can I watch another computer, a Mac or Linux?</h3>
+<p>The sensor runs on Windows, Mac and Linux. On Linux, start it with <kbd>sudo</kbd> to see sign-ins. But AegisAI answers only on the computer where it runs. To watch others, it first needs an encrypted address (HTTPS), and that is a job for somebody with experience.</p>
 <h3>GitHub repositories</h3>
-<p>Type its name into the box, such as <kbd>yourname/yourproject</kbd>, and press <b>Watch</b>. Approve its current settings. If somebody weakens them later, for example makes a private repository public, you get an incident. AegisAI only looks and never changes anything on GitHub.</p>
-<h3>After an update of AegisAI</h3>
-<p>The sensor is updated together with AegisAI, but a sensor that is already running keeps the old version. The page then says <b>A newer sensor is ready</b>. Stop it with <kbd>Ctrl</kbd> + <kbd>C</kbd> and start it again with the same command as before, but without <kbd>--enroll</kbd> and its code. If it starts by itself, restart the computer.</p>
-<h3>When a computer goes quiet</h3>
-<p>If you stop the sensor yourself, the page says so calmly. If it goes silent without a goodbye, you get a warning: the computer may only be off, but an attacker could also have stopped it.</p>
+<ol class="steps"><li>On <b>My systems</b>, type the name, such as <kbd>yourname/yourproject</kbd>, and press <b>Watch</b>.</li><li>Look at its settings and press <b>Approve these settings</b>.</li><li>AegisAI looks again every 15 minutes. <b>Check now</b> does it at once.</li></ol>
+<p>If somebody weakens them later, for example makes a private repository public, removes branch protection or adds a key, webhook or administrator, you get an incident. AegisAI only reads GitHub and never changes it. Without a token it sees public settings only. To see more, add a read-only token as <kbd>AEGIS_GITHUB_TOKEN</kbd> in your <kbd>.env</kbd> file and run <code>docker compose up -d</code>.</p>
 
-<h2>The AI: how to turn it on</h2>
-<p>AegisAI works without a language model. It then uses fixed texts and labels them <b>Offline template, no AI</b>. With a model, the investigations, answers and briefings are written for each case.</p>
-<ol class="steps"><li>Install the free program <a href="https://ollama.com/download">Ollama</a> and open it. The model needs about 2.5 GB of disk space and 4 GB of free memory.</li><li>In your AegisAI folder, run:<pre>python scripts/connect_ai.py</pre></li><li>When it says that the model is turned on, run:<pre>docker compose up -d</pre></li><li>Open <b>Settings</b>. Under <b>AI provider</b> it should say <b>Available</b>.</li></ol>
-<p><b>Do I need to keep Ollama open?</b> Only while you want AI texts. If it is closed, AegisAI keeps working and uses the fixed texts. Everything stays on your computer: a model in Ollama never sends your data out.</p>
-<p class="note">On a computer without a graphics card, one investigation can take two minutes or more. On My systems you do not have to wait: the repair plan is ready right away and the explanation follows. In Practice, the AI-assisted mode waits, because there the AI also proposes the repair.</p>
-<h3>AI analyst: ask questions</h3>
-<figure><img src="images/analyst.jpg" alt="AI analyst"></figure>
-<p>Choose an incident on the right and ask in your own words, such as "What evidence supports this?" Every answer names its sources. The analyst can read, but it cannot approve or run anything.</p>
+<!--PART The AI-->
+<h2 id="ai">Turn on the AI and ask it questions</h2>
+<p>AegisAI works without a language model. It then uses fixed texts and labels them <b>Offline template, no AI</b>. With a model, these are written for each case: investigations, repair proposals in Practice, answers, handovers, searches and draft rules.</p>
+<ol class="steps"><li>Install the free program <a href="https://ollama.com/download">Ollama</a> and open it. The model needs about 2.5 GB of disk space and 4 GB of free memory.</li><li>In your AegisAI folder, run:<pre>python scripts/connect_ai.py</pre>It downloads the model, asks it a test question and tells you how fast your computer is.</li><li>When it says that the model is turned on, run:<pre>docker compose up -d</pre></li><li>Open <b>Settings</b>. Under <b>AI provider</b> it should say <b>Available</b>.</li></ol>
+<table class="w42"><tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Do I need to keep Ollama open?</td><td>Only while you want AI texts. If it is closed, AegisAI keeps working and uses the fixed texts</td></tr>
+<tr><td>Does my data go to the internet?</td><td>No. A model in Ollama runs on your own computer</td></tr>
+<tr><td>Why is it slow?</td><td>Without a graphics card, one investigation can take two minutes or more. On My systems the repair plan does not wait for it. In Practice, the AI-assisted mode does, because the AI also proposes the repair</td></tr>
+<tr><td>How do I turn it off?</td><td><code>python scripts/connect_ai.py --off</code>, then <code>docker compose up -d</code></td></tr>
+<tr><td>Can I use Claude?</td><td>Yes, but it costs money per use and sends practice data to an outside service. The settings are on {p:reference}. Data from My systems stays away from it unless you allow that separately</td></tr></table>
+<h3>AI analyst: ask in your own words</h3>
+<figure class="most"><img src="images/analyst.jpg" alt="AI analyst"><figcaption>Choose an incident on the right, or click an example question. Every answer names its sources.</figcaption></figure>
+<p>Good questions are "Explain this incident", "What evidence supports the recommendation?" and "How can recovery be verified?". The analyst can read, but it cannot approve or run anything.</p>
 <div class="box warn"><b>The AI can be wrong.</b> Follow its links to the evidence before you act on what it says.</div>
 
-<h2>Look deeper</h2>
-<h3>Live wall</h3>
-<figure><img src="images/wall.jpg" alt="Live wall"></figure>
-<p>A full-screen view for a second monitor. The tab <b>Real attacks</b> replays sign-in attacks that researchers recorded on real servers. To load them the first time, open <b>Evaluation, Real attack logs</b> and press <b>Run benchmark</b>.</p>
+<!--PART Look deeper-->
+<h2 id="hunt">Hunt and Live wall</h2>
 <h3>Hunt: search everything</h3>
-<figure><img src="images/hunt.jpg" alt="Hunt"></figure>
-<p>Describe what you want, such as "failed sign-ins by Devin", and press <b>Write the search</b>. You always see the search it wrote, so you can check it. Or write it yourself:</p>
-<table><tr><th>You write</th><th>You get</th></tr><tr><td><code>type:auth outcome:failure</code></td><td>Every refused sign-in</td></tr><tr><td><code>account:devin</code></td><td>Everything Devin did</td></tr><tr><td><code>ip:203.0.113.*</code></td><td>Everything from addresses that start like this</td></tr><tr><td><code>type:file_access -outcome:success</code></td><td>Files that somebody could not open</td></tr></table>
-<p>The lists at the side work too: click a value to keep only that, or the minus sign to hide it. <b>Make it a rule</b> turns a useful search into an alarm.</p>
-<h3>Detection rules</h3>
-<figure><img src="images/rules.jpg" alt="Detection rules"></figure>
-<p>Every built-in rule tells you what it looks for <b>and what it misses</b>. It also shows how often it was wrong on your own incidents. To add your own, press <b>New rule</b>, describe it, and test it on past events. You cannot turn on a rule that was never tested.</p>
-<p>The tab <b>Watchlist</b> holds addresses, accounts and files that you never want to miss.</p>
-<h3>ATT&amp;CK coverage</h3>
-<figure><img src="images/coverage.jpg" alt="ATT&amp;CK coverage"></figure>
-<p>ATT&amp;CK is a public list of how real attackers work, used by security teams everywhere. Bright boxes are methods that AegisAI can see. The small empty squares are the ones it cannot. Click a bright box to learn more and to see it happen in the lab.</p>
-<h3>Relationships</h3>
-<figure><img src="images/relationships.jpg" alt="Relationships"></figure>
-<p>A drawing of who touched what during an incident. A solid line was really observed. A dashed line comes from the list of systems.</p>
-<h3>Evaluation</h3>
+<div class="keep"><figure><img src="images/hunt.jpg" alt="Hunt" data-marks></figure>
+<ol class="keys"><li><b>In your own words,</b> such as "failed sign-ins by Devin". Press <b>Write the search</b>.</li><li><b>The search itself.</b> You always see it, so you can check or change it.</li><li><b>Make it a rule</b> turns a useful search into an alarm. <b>Save</b> keeps it for later.</li><li><b>Narrow it down.</b> Click a value to keep only that, or the minus sign to hide it.</li><li><b>When it happened.</b> Choose 1 hour, 24 hours, 7 days or 30 days at the top.</li></ol></div>
+<table class="w42"><tr><th>You write</th><th>You get</th></tr><tr><td><code>type:auth outcome:failure</code></td><td>Every refused sign-in</td></tr><tr><td><code>account:devin</code></td><td>Everything Devin did</td></tr><tr><td><code>asset:"Document store"</code></td><td>Everything on one system. Use quotes when there is a space</td></tr><tr><td><code>ip:203.0.113.*</code></td><td>Everything from addresses that start like this</td></tr><tr><td><code>type:file_access -outcome:success</code></td><td>Files that somebody could not open. A minus means "not"</td></tr></table>
+<p class="note">You can search these fields: type, action, outcome, asset, account, ip, session, path, source, device, service and run. <b>How to write a search</b> on the page explains them.</p>
+<h3>Live wall: a view for a second monitor</h3>
+<div class="keep"><figure><img src="images/wall.jpg" alt="Live wall" data-marks></figure>
+<ol class="keys"><li><b>Now</b> shows your current side. <b>Real attacks</b> replays sign-in attacks that researchers recorded on real servers. The first time, press <b>Read the logs</b>.</li><li><b>Refused sign-ins</b> by address, and the attack methods seen.</li><li><b>The dial:</b> open incidents and where they stand.</li><li><b>Every event</b> as it arrives.</li><li><b>The last hour.</b> Red means refused or mismatched.</li></ol></div>
+
+<h2 id="rules">Detection rules</h2>
+<p>A rule is a fixed instruction such as "10 wrong passwords in 10 minutes". This page shows every rule, <b>what it misses</b>, and how often it was wrong on your own incidents.</p>
+<figure class="mid"><img src="images/rules.jpg" alt="Detection rules"></figure>
+<h3>Add your own rule</h3>
+<div class="two"><figure><img src="images/rule.jpg" alt="A new rule, tested on past events"></figure>
+<ol class="steps"><li>Press <b>New rule</b>.</li><li>Describe it and press <b>Draft it</b>, or fill in the fields yourself.</li><li>Choose how many events, within how many minutes, and for the same what: address, account or system.</li><li>Press the test button. It counts how often your rule would have fired in the last 30 days.</li><li>Too many alerts? Raise the number and test again.</li><li>Press <b>Turn it on</b>. A rule that was never tested cannot be turned on.</li></ol></div>
+<p>On My systems you can let a rule open an incident. In Practice your rules only raise a detection, so they cannot disturb a staged attack.</p>
+<p><b>Watchlist.</b> This tab holds addresses, accounts and file fingerprints (SHA-256) that you never want to miss. Write a note with each, so you still know later why it is there.</p>
+<p><b>Change a rule.</b> Click its name to edit it, use its switch to pause it, or press the bin to delete it. The built-in rules cannot be deleted.</p>
+<h3>What it notices on your own computer</h3>
+<table class="w42"><tr><th>It raises an alarm when</th><th>What gets past it</th></tr>
+<tr><td>10 wrong passwords come from one address in 10 minutes</td><td>Slower guessing. The next two rules look for that</td></tr>
+<tr><td>20 wrong passwords come from one address in a day</td><td>Fewer than 20 a day, or a new address for every try</td></tr>
+<tr><td>One account is tried from 5 addresses in an hour</td><td>Many addresses that each try a different account</td></tr>
+<tr><td>A sign-in works after 5 failures from the same address</td><td>Somebody who already knows the password</td></tr>
+<tr><td>An approved file changes, disappears, or a new one appears beside it</td><td>Anything outside the folders you named</td></tr>
+<tr><td>A new account, open port or startup program appears</td><td>Something that was there before you approved the list</td></tr>
+<tr><td>GitHub protection gets weaker</td><td>Settings that need a token, if you gave none</td></tr></table>
+<p>It also records a first sign-in from a new address, and activity unlike this computer's own past. That second one starts after 72 active hours, because it has to learn what is normal.</p>
+
+<h2 id="maps">Coverage, relationships and evaluation</h2>
+<h3>ATT&amp;CK coverage: what can it see?</h3>
+<figure class="most"><img src="images/coverage.jpg" alt="ATT&amp;CK coverage"><figcaption>The map continues to the right. Scroll sideways to see the rest.</figcaption></figure>
+<p>ATT&amp;CK is a public list of how real attackers work, used by security teams everywhere. Bright boxes are methods that AegisAI can see, and the small empty squares are the ones it cannot. Most are empty, and that is honest: no small tool sees everything. Click a bright box to learn more. Practice and My systems each have their own map.</p>
+<h3>Relationships: who touched what?</h3>
+<figure class="part"><img src="images/relationships.jpg" alt="Relationships"></figure>
+<p>A drawing of the people, systems and files in an incident. A solid line was really observed. A dashed line comes from the list of systems. Click a point to follow its lines. The table below says the same in words.</p>
+<h3>Evaluation: how good is it?</h3>
 <figure><img src="images/evaluation.jpg" alt="Evaluation"></figure>
-<p>How good is AegisAI? This page measures it: what it finds, how often it raises a false alarm, and whether hostile AI requests are stopped. Every number comes from a test that really ran. Press <b>Run benchmark</b> to repeat one.</p>
+<p>Every number comes from a test that really ran. Press <b>Run benchmark</b> to run one yourself. Before that, the page says "Not measured yet".</p>
+<table class="w34"><tr><th>Tab</th><th>The question it answers</th></tr><tr><td>Detection</td><td>Does machine learning find what fixed rules miss, and how many false alarms does that cost?</td></tr><tr><td>Agent safety</td><td>If the AI were completely hijacked, what could it do?</td></tr><tr><td>Response and recovery</td><td>Do the repairs work, and are failed ones noticed?</td></tr><tr><td>Injection classifier</td><td>How well are hidden orders to the AI recognized?</td></tr><tr><td>Runbook search</td><td>Does the AI get the right advice to read?</td></tr><tr><td>Real attack logs</td><td>Do the sign-in rules work on real, recorded attacks?</td></tr></table>
 
-<h2>Rules, people and records</h2>
-<h3>Policies</h3>
-<figure><img src="images/policies.jpg" alt="Policies"></figure>
-<p>Policies decide what may happen at all. Anything not on the list is refused. As the administrator, you can turn single repairs off, protect a system from any change, or require <b>two different people</b> for a repair. The <b>Policy simulator</b> answers "what if" questions without running anything.</p>
-<h3>Playbooks and Assets</h3>
-<figure class="half"><img src="images/playbooks.jpg" alt="Playbooks"></figure>
-<p><b>Playbooks</b> are short guides for each kind of incident: how to confirm it, stop it and recover. The AI has to follow them too. <b>Assets</b> lists every watched system, how important it is and when it was last seen.</p>
-<h3>Reports and Audit</h3>
-<figure class="half"><img src="images/report.jpg" alt="Report"><figcaption>A report, ready to print or save as a PDF.</figcaption></figure>
-<figure class="half"><img src="images/audit.jpg" alt="Audit"><figcaption>The audit log: who did what, and when.</figcaption></figure>
-<p>The audit log can only grow. Each line is locked to the one before it, and AegisAI checks the whole chain every hour. If somebody edits the past, you see where.</p>
-<h3>Team</h3>
+<!--PART Control and records-->
+<h2 id="policies">Policies, playbooks and assets</h2>
+<h3>Policies: what may happen at all</h3>
+<div class="two"><figure><img src="images/simulator.jpg" alt="Policy simulator"><figcaption>The Policy simulator, for everybody.</figcaption></figure><figure class="crop fade"><span class="shot"><img src="images/policies.jpg" alt="Active policy"></span><figcaption>The active policy, as the administrator sees it.</figcaption></figure></div>
+<p>Anything that is not on the list is refused. Everybody can use the <b>Policy simulator</b>: choose an action, a target and an incident, then press <b>Simulate</b>. You see whether it would be allowed, and why. Nothing runs.</p>
+<p>As the administrator you can also:</p>
+<ul><li><b>turn single repairs off</b> under Enabled actions,</li><li>require <b>two different people</b> for a repair,</li><li><b>protect</b> a system from every change.</li></ul>
+<p>Press <b>Save new version</b> to use it. Open plans then expire, because they were checked against the old version. Older versions stay in the history. An option to approve repairs automatically exists for the practice lab only. On your real computers a person always decides.</p>
+<h3>Playbooks: what to do, step by step</h3>
+<figure class="small"><img src="images/playbooks.jpg" alt="Playbooks"></figure>
+<p>There are 18 short guides, one for each kind of problem. Each tells you how to recognize it, investigate it, contain it, verify the repair and undo it. The AI has to follow them too.</p>
+<h3>Assets: everything that is watched</h3>
+<figure class="mid"><img src="images/assets.jpg" alt="Assets"></figure>
+<p>Open one to compare its current state with the approved one, and to see its incidents and latest events. The administrator can press <b>Edit details</b> to say how important it is. More important systems get a higher severity. <b>Add asset</b> writes another system in the list, only as a note: no repair can ever touch it.</p>
+
+<h2 id="records">Reports and Audit</h2>
+<h3>Reports</h3>
+<figure class="small"><img src="images/report.jpg" alt="Report"></figure>
+<p>A report tells the whole story of one incident: what happened, the evidence, who approved what, and the proof. <b>Print</b> also saves it as a PDF. <b>JSON</b> and <b>CSV</b> are for other programs. The content hash at the end is a fingerprint: if somebody edits the report, it no longer fits.</p>
+<h3>Audit</h3>
+<figure class="small"><img src="images/audit.jpg" alt="Audit"></figure>
+<p>The audit log records who did what, and when. It can only grow. Each line is locked to the one before it, and AegisAI checks the whole chain every hour. <b>Hash chain intact</b> means that nobody changed the past. If somebody does, you see where.</p>
+
+<h2 id="team">Team</h2>
 <figure><img src="images/team.jpg" alt="Team"></figure>
-<p>Sign in as the administrator to add people. Everybody should have an own account, so the log shows who decided what. A new person gets a temporary password and has to replace it at the first sign-in. <b>Turn off</b> signs somebody out at once.</p>
-<h3>Settings</h3>
-<figure><img src="images/settings.jpg" alt="Settings"></figure>
-<ul class="parts"><li><b>Two-step sign-in.</b> With it, a stolen password is not enough. Press <b>Turn it on</b>, scan the code with an app such as Google Authenticator or Microsoft Authenticator, and type the six digits. Keep the recovery codes safe.</li><li><b>Where you are signed in.</b> Sign out other devices with one click.</li><li><b>Change your password.</b> At least 12 characters.</li><li><b>Services.</b> Shows whether every part of AegisAI is healthy.</li></ul>
-<h3>Alerts to Discord or Slack</h3>
-<ol class="steps"><li>In your own Discord server, open <b>Server Settings, Integrations, Webhooks</b>. Create one and copy its address.</li><li>In your AegisAI folder, run this and paste the address when it asks. It stays hidden, which is normal:<pre>python scripts/connect_alerts.py</pre></li><li>Then run:<pre>docker compose up -d</pre></li><li>Sign in as the administrator, open <b>Settings</b> and press <b>Send a test alert</b>.</li></ol>
-<p>An alert only names the incident and links to it. It never contains passwords, evidence or file contents.</p>
+<p>Sign in as the administrator to manage people. Give everybody their own account, so the log always shows who decided what.</p>
+<table class="w26"><tr><th>Role</th><th>What it may do</th></tr><tr><td>Viewer</td><td>Look, and change nothing</td></tr><tr><td>Analyst</td><td>Investigate, search, write notes and rules</td></tr><tr><td>Responder</td><td>Also approve repairs, run the lab and connect computers</td></tr><tr><td>Admin</td><td>Also change policies and manage people</td></tr></table>
+<table class="w26"><tr><th>Button</th><th>What it does</th></tr><tr><td><b>Add a person</b></td><td>Creates an account and shows a temporary password <b>once</b>. No email is sent, so pass it on yourself. The person has to replace it at the first sign-in</td></tr><tr><td><b>Reset sign-in</b></td><td>For a forgotten password or a lost phone. It signs the person out, gives a new temporary password and turns two-step sign-in off</td></tr><tr><td><b>Turn off</b></td><td>Signs the person out at once and blocks the account. <b>Turn on</b> brings it back</td></tr></table>
 
-<h2>When something does not work</h2>
-<table class="trouble"><tr><th>You see</th><th>Do this</th></tr>
+<h2 id="settings">Settings and alerts</h2>
+<figure class="part fade"><span class="shot"><img src="images/settings.jpg" alt="Settings"></span></figure>
+<table class="w26"><tr><th>Part</th><th>What you do there</th></tr>
+<tr><td><b>Learn AegisAI</b></td><td>Play the guide again, or open this manual</td></tr>
+<tr><td><b>Two-step sign-in</b></td><td>Makes a stolen password useless on its own. See below</td></tr>
+<tr><td><b>Where you are signed in</b></td><td><b>Sign out everywhere else</b> ends all other sessions</td></tr>
+<tr><td><b>Services</b></td><td>Shows whether every part of AegisAI is working</td></tr>
+<tr><td><b>Model drift</b></td><td>Tells you whether recent activity still looks like the data the detector learned from. Above 0.10 is worth watching, above 0.25 is a clear shift</td></tr>
+<tr><td><b>Change your password</b></td><td>At least 12 characters</td></tr>
+<tr><td><b>Alerts</b>, <b>AI provider</b></td><td>Show what is connected, and how to change it</td></tr></table>
+<h3>Turn on two-step sign-in</h3>
+<ol class="steps"><li>Install an app such as Google Authenticator or Microsoft Authenticator on your phone.</li><li>In <b>Settings</b>, press <b>Turn it on</b> and scan the picture with the app.</li><li>Type the six digits that the app shows.</li><li>Save the 8 recovery codes somewhere safe. Each one works once, if you lose your phone.</li></ol>
+<h3>Get alerts in Discord or Slack</h3>
+<ol class="steps"><li>In your own Discord server, open <b>Server Settings, Integrations, Webhooks</b>. Create one and copy its address. It works like a password, so do not share it.</li><li>In your AegisAI folder, run this and paste the address when it asks. It stays hidden, which is normal:<pre>python scripts/connect_alerts.py</pre></li><li>Then run:<pre>docker compose up -d</pre></li><li>Sign in as the administrator, open <b>Settings</b> and press <b>Send a test alert</b>.</li></ol>
+<p>You get a message for incidents that are High or Critical, from My systems only. Add <kbd>--lab</kbd> to get them from Practice too, or <kbd>--off</kbd> to stop them. An alert only names the incident and links to it. It never contains passwords, evidence or file contents.</p>
+
+<!--PART Help and reference-->
+<h2 id="trouble">When something does not work</h2>
+<table class="long w34"><tr><th>You see</th><th>Do this</th></tr>
 <tr><td>Cannot connect to the Docker daemon</td><td>Open Docker Desktop and wait until it is running</td></tr>
 <tr><td>Port is already allocated</td><td>In <kbd>.env</kbd>, change <kbd>WEB_PORT=8080</kbd> to <kbd>8090</kbd>. Start again and open <kbd>http://localhost:8090</kbd></td></tr>
-<tr><td>The page does not open</td><td>Run <code>docker compose ps</code>. Every line should say "Up". If one does not, run <code>docker compose logs</code> with its name, and read the last lines</td></tr>
+<tr><td>The page does not open</td><td>Run <code>docker compose ps</code>. Every line should say "Up". If one does not, run <code>docker compose logs</code> with its name and read the last lines</td></tr>
+<tr><td>The page looks old after an update</td><td>Press <kbd>Ctrl</kbd> + <kbd>F5</kbd>. If that does not help, run <code>docker compose up --build -d</code></td></tr>
 <tr><td>The password is not accepted</td><td>Wait a minute after several tries. If you changed it, the one in <kbd>.env</kbd> no longer works. The administrator can set a new one under Team</td></tr>
+<tr><td>I lost my phone for two-step sign-in</td><td>Use a recovery code, or ask the administrator to press <b>Reset sign-in</b></td></tr>
+<tr><td>A button is gray</td><td>Hold the mouse over it to see why. Often your role may not do it: sign in as the responder</td></tr>
 <tr><td>This plan expired</td><td>Press <b>Make a fresh plan</b>. Plans are valid for 30 minutes</td></tr>
-<tr><td>Something in the lab is still in use</td><td>Press <b>Reset lab</b> in the attack range</td></tr>
+<tr><td>Not ready, in the attack range</td><td>Finish the open incident, or press <b>Reset lab</b></td></tr>
 <tr><td>Offline template, no AI</td><td>Open Ollama. If you never connected it, run <code>python scripts/connect_ai.py</code></td></tr>
 <tr><td>Python was not found</td><td>Install Python again and tick <b>Add Python to PATH</b>, then open a new PowerShell</td></tr>
-<tr><td>Can't open file … sensor</td><td>The terminal is in the wrong folder. Open it from your AegisAI folder</td></tr>
+<tr><td>Can't open file … sensor</td><td>The terminal is in the wrong folder. Open it from your AegisAI folder, see {p:run}</td></tr>
+<tr><td>The code to connect does not work</td><td>It works once, within 30 minutes. Create a new command</td></tr>
 <tr><td>Not reporting</td><td>The sensor is not running, or AegisAI could not be reached. Start the sensor again</td></tr>
 <tr><td>No sign-ins on Windows</td><td>Run the <kbd>--install</kbd> command once in a PowerShell opened as administrator, then restart the computer</td></tr>
 <tr><td>A repair is refused: no saved copy</td><td>The file changed before the sensor had kept a copy. Approve the current version, wait a minute, and try again</td></tr></table>
 
-<h2>What is real, and what it cannot do</h2>
+<h2 id="honest">What is real, and what it cannot do</h2>
 <p>People will ask you this when you show the project. Here are honest answers.</p>
 <h3>Is it real, or are the results fixed in advance?</h3>
-<table><tr><th>Part</th><th>What is behind it</th></tr>
-<tr><td><b>My systems</b></td><td>Completely real: your files, your sign-ins, your ports, your repairs.</td></tr>
-<tr><td><b>Attack range</b></td><td>The company and the attacks are staged. Everything after that is real work: the files in the lab really change, the same detectors have to notice it, and the repair can fail. No result is written in advance. In <b>Build your own</b> you can make an attack that nobody notices.</td></tr>
-<tr><td><b>Real attacks</b> on the Live wall</td><td>Sign-in attempts that researchers recorded on real servers.</td></tr>
-<tr><td><b>AI texts</b></td><td>Written by the model you connected. Without one, you see fixed texts, and they say so.</td></tr>
-<tr><td><b>Evaluation</b></td><td>Numbers from tests that ran. If a test never ran, the page says "Not measured yet".</td></tr></table>
+<table class="w26"><tr><th>Part</th><th>What is behind it</th></tr>
+<tr><td><b>My systems</b></td><td>Completely real: your files, your sign-ins, your ports, your repairs</td></tr>
+<tr><td><b>Attack range</b></td><td>The company and the attacks are staged. Everything after that is real work: the files in the lab really change, the same detectors have to notice it, and the repair can fail. No result is written in advance. In <b>Build your own</b> you can make an attack that nobody notices</td></tr>
+<tr><td><b>Real attacks</b> on the Live wall</td><td>Sign-in attempts that researchers recorded on real servers</td></tr>
+<tr><td><b>AI texts</b></td><td>Written by the model you connected. Without one, you see fixed texts, and they say so</td></tr>
+<tr><td><b>Evaluation</b></td><td>Numbers from tests that ran</td></tr></table>
 <h3>What it cannot do</h3>
-<ul class="parts"><li><b>No outside review.</b> Automatic scans and tests run on every change, but no independent expert has tried to break it.</li>
+<ul><li><b>No outside review.</b> Automatic scans and tests run on every change, but no independent expert has tried to break it.</li>
 <li><b>An administrator can fool the sensor.</b> Somebody with full control of your computer can also control the program that watches it.</li>
 <li><b>Very patient attackers get through.</b> Fewer than 20 wrong passwords a day from one address stay unnoticed.</li>
 <li><b>It sees what the sensor sees.</b> It is no antivirus and does not look inside programs or network traffic.</li>
 <li><b>The practice numbers are practice numbers.</b> They come from invented data and say nothing certain about your computer.</li></ul>
+<h3 class="newpage">Show it to other people</h3>
+<table class="w26"><tr><th></th><th>Online demo</th><th>Full version</th></tr>
+<tr><td>Where</td><td><a href="https://josephho03.github.io/AegisAI/">josephho03.github.io/AegisAI</a></td><td>On your computer, <kbd>localhost:8080</kbd></td></tr>
+<tr><td>What it is</td><td>The real pages, playing back a recording of the real system</td><td>The real system, working live</td></tr>
+<tr><td>Who can open it</td><td>Anybody, without a password</td><td>Only you, on this computer</td></tr>
+<tr><td>What is missing</td><td>Own questions to the AI, your own computer, and any attack that was not recorded. The page then says so</td><td>Nothing</td></tr></table>
+<p>Send people the online demo. It is safe, free and always on.</p>
+<h3>Show the full version in an interview</h3>
+<ol class="steps"><li>Start AegisAI ten minutes earlier and press <b>Reset lab</b> in the attack range.</li><li>Switch to <b>Practice</b>, so nobody sees data about your own computer.</li><li>Share only the browser window, not the whole screen. Never show the <kbd>.env</kbd> file.</li><li>Launch <b>LAB-06 Ransomware</b>, approve the repairs together and show the proof.</li><li>Then let them try to fool the AI under <b>Hijack the AI</b>.</li></ol>
+<h3>Can I put the full version on the internet?</h3>
+<p>Not as it is. It is built to answer only on your computer, and everybody would share the same accounts and the same lab. A public copy needs:</p>
+<ul><li>its own rented server, never the computer that you protect,</li><li>an encrypted address (HTTPS),</li><li>new passwords, and accounts for visitors that may do little,</li><li>a lab that resets itself regularly,</li><li>no real computer or GitHub repository connected to it,</li><li>somebody who installs updates and looks at the logs.</li></ul>
+<div class="box warn"><b>Never open your own copy to the internet.</b> It knows the names of your files, accounts and open ports.</div>
 
-<h2>Words you will meet</h2>
-<dl class="words"><dt>Incident</dt><dd>Something that needs a look, with all its evidence in one place.</dd><dt>Evidence</dt><dd>The recorded events that show what happened.</dd><dt>Approved version</dt><dd>What a file or setting should be, because a person said so.</dd><dt>Fingerprint (hash)</dt><dd>A short code calculated from a file. If one letter changes, the code changes. The file cannot be read from it.</dd><dt>Sensor</dt><dd>The small program that watches your computer and reports to AegisAI.</dd><dt>Rule</dt><dd>A fixed instruction, such as "10 wrong passwords in 10 minutes".</dd><dt>False alarm</dt><dd>An alert about something harmless.</dd><dt>Session</dt><dd>The time you stay signed in. Whoever copies it needs no password.</dd><dt>Containment</dt><dd>Stopping the damage from growing, before everything is repaired.</dd><dt>Rollback</dt><dd>Undoing a repair that did not help.</dd><dt>Policy gateway</dt><dd>The part that says yes or no to every suggestion. It is ordinary code and contains no AI.</dd><dt>Prompt injection</dt><dd>Hiding orders for an AI inside a normal text.</dd><dt>MITRE ATT&amp;CK</dt><dd>A public list of attack methods. Codes such as T1078 come from it.</dd><dt>Webhook</dt><dd>A private address that lets a program post into a chat channel.</dd></dl>
+<h2 id="reference">Every command and setting</h2>
+<p>Run commands in your AegisAI folder. After a change to <kbd>.env</kbd>, run <code>docker compose up -d</code>.</p>
+<table class="long w42"><tr><th>Sensor and helper scripts</th><th>What it does</th></tr>
+<tr><td><code>python sensor/aegis_sensor.py</code></td><td>Starts the sensor with the folders and key it already has</td></tr>
+<tr><td><code>… --enroll CODE</code></td><td>Connects this computer. The page writes this command for you</td></tr>
+<tr><td><code>… --watch FOLDER</code></td><td>Adds a folder. Repeat it for more</td></tr>
+<tr><td><code>… --allow-restore</code></td><td>Lets an approved repair put a file back</td></tr>
+<tr><td><code>… --install</code>, <code>… --uninstall</code></td><td>Starts the sensor with the computer, or no longer</td></tr>
+<tr><td><code>… --no-inventory</code></td><td>Does not report accounts, ports and startup programs</td></tr>
+<tr><td><code>… --server ADDRESS</code></td><td>Where AegisAI answers. Normally <kbd>http://localhost:8080</kbd></td></tr>
+<tr><td><code>… --log-file FILE</code></td><td>Reads sign-ins from this file, not from the system</td></tr>
+<tr><td><code>… --state FOLDER</code></td><td>Where the sensor keeps its key and file copies</td></tr>
+<tr><td><code>… --history-hours 48</code></td><td>How far back to read sign-ins at the first start. Normally 24</td></tr>
+<tr><td><code>… --interval 10</code></td><td>Seconds between two looks. Normally 5</td></tr>
+<tr><td><code>… --once</code></td><td>Reports once and stops</td></tr>
+<tr><td><code>python scripts/check_sensor.py</code></td><td>Tests the sensor on this computer</td></tr>
+<tr><td><code>python scripts/connect_ai.py</code></td><td>Connects the free AI. <kbd>--off</kbd> turns it off, <kbd>--model NAME</kbd> uses another model from Ollama</td></tr>
+<tr><td><code>python scripts/connect_alerts.py</code></td><td>Connects Discord or Slack. <kbd>--off</kbd> stops it, <kbd>--lab</kbd> includes Practice</td></tr>
+<tr><td><code>python scripts/backup.py</code></td><td>Saves everything. <kbd>--restore FILE</kbd> puts it back</td></tr></table>
+<table class="long w42 newpage"><tr><th>Setting in .env</th><th>What it does</th></tr>
+<tr><td><code>AEGIS_DEMO_MODE</code></td><td><kbd>true</kbd> creates the four ready-made accounts. Set it to <kbd>false</kbd> before the first start to make your own account in their place</td></tr>
+<tr><td><code>AEGIS_DEMO_PASSWORD</code></td><td>The first password of those accounts</td></tr>
+<tr><td><code>WEB_PORT</code></td><td>The number in the address, normally 8080</td></tr>
+<tr><td><code>AEGIS_SECRET_KEY</code></td><td>Protects two-step sign-in. Never lose or change it</td></tr>
+<tr><td><code>AEGIS_ALERT_MIN_SEVERITY</code></td><td>From which severity you get an alert: <kbd>low</kbd>, <kbd>medium</kbd>, <kbd>high</kbd> or <kbd>critical</kbd></td></tr>
+<tr><td><code>AEGIS_GITHUB_TOKEN</code></td><td>A read-only GitHub key, to see private settings</td></tr>
+<tr><td><code>AEGIS_AI_PROVIDER</code></td><td><kbd>offline</kbd>, <kbd>ollama</kbd> or <kbd>anthropic</kbd></td></tr>
+<tr><td><code>ANTHROPIC_API_KEY</code>, <code>AEGIS_AI_ALLOW_EXTERNAL</code></td><td>For Claude, which is paid: your key, and <kbd>true</kbd> to allow an outside service</td></tr>
+<tr><td><code>AEGIS_AI_ALLOW_LIVE_DATA</code></td><td><kbd>true</kbd> lets an outside AI read data from My systems too. Leave it off</td></tr>
+<tr><td><code>AEGIS_AI_MODEL</code></td><td>The name of the AI model. <code>connect_ai.py</code> fills it in</td></tr>
+<tr><td><code>AEGIS_OLLAMA_URL</code></td><td>Where Ollama answers. Change it only if Ollama runs somewhere else</td></tr>
+<tr><td><code>AEGIS_AI_TIMEOUT_SECONDS</code></td><td>How long to wait for one AI answer. <kbd>0</kbd> means 10 minutes for Ollama and 1 minute for Claude</td></tr>
+<tr><td><code>AEGIS_ALERT_WEBHOOK_URL</code>, <code>AEGIS_ALERT_LAB</code></td><td>The secret address for alerts, and whether Practice sends them too. <code>connect_alerts.py</code> fills them in</td></tr>
+<tr><td><code>AEGIS_PUBLIC_URL</code></td><td>The address used for links in alerts</td></tr>
+<tr><td><code>AEGIS_SECURE_COOKIES</code></td><td><kbd>true</kbd> only with an encrypted address (HTTPS). Normally <kbd>false</kbd></td></tr>
+<tr><td><code>POSTGRES_PASSWORD</code>, <code>LAB_…_TOKEN</code></td><td>Passwords between the parts of AegisAI. Leave them alone</td></tr></table>
+<p>To make your own account, for example instead of the ready-made ones, run this with your email. It asks for a password of at least 12 characters.</p>
+<pre>docker compose exec worker python -m app.create_user you@example.com admin</pre>
+
+<h2 id="words">Words you will meet</h2>
+<dl class="words"><div><dt>Approved version (baseline)</dt><dd>What a file or setting should be, because a person said so.</dd></div><div><dt>Asset</dt><dd>Anything that is watched: a computer, an account, a file or a website.</dd></div><div><dt>Containment</dt><dd>Stopping the damage from growing, before everything is repaired.</dd></div><div><dt>Detection</dt><dd>One rule that noticed one thing. Several of them can belong to one incident.</dd></div><div><dt>Docker</dt><dd>The program that runs AegisAI in a closed box, apart from the rest of your computer.</dd></div><div><dt>Event</dt><dd>One recorded line, such as a sign-in or a changed file.</dd></div><div><dt>Evidence</dt><dd>The recorded events that show what happened.</dd></div><div><dt>False alarm</dt><dd>An alert about something harmless.</dd></div><div><dt>Fingerprint (hash, SHA-256)</dt><dd>A short code calculated from a file. If one letter changes, the code changes. The file cannot be read from it.</dd></div><div><dt>Incident</dt><dd>Something that needs a look, with all its evidence in one place.</dd></div><div><dt>MITRE ATT&amp;CK</dt><dd>A public list of attack methods. Codes such as T1078 come from it.</dd></div><div><dt>Playbook, runbook</dt><dd>Two words for the same thing: step-by-step advice for one kind of incident.</dd></div><div><dt>Policy gateway</dt><dd>The part that says yes or no to every suggestion. It is ordinary code and contains no AI.</dd></div><div><dt>Port</dt><dd>A numbered door through which other computers can talk to a program on yours.</dd></div><div><dt>Prompt injection</dt><dd>Hiding orders for an AI inside a normal text.</dd></div><div><dt>Ransomware</dt><dd>A program that makes files unreadable and demands money for them.</dd></div><div><dt>Rollback</dt><dd>Undoing a repair that did not help.</dd></div><div><dt>Sensor</dt><dd>The small program that watches your computer and reports to AegisAI.</dd></div><div><dt>Session</dt><dd>The time you stay signed in. Whoever copies it needs no password.</dd></div><div><dt>Terminal, PowerShell</dt><dd>A window in which you type commands.</dd></div><div><dt>Two-step sign-in (MFA)</dt><dd>A password plus a code from your phone.</dd></div><div><dt>Webhook</dt><dd>A private address that lets a program post into a chat channel.</dd></div></dl>
 <p class="end">In AegisAI, press <b>?</b> at the top right at any time to play the interactive guide again.</p>
 </body></html>

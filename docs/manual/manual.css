@@ -1,27 +1,48 @@
 @font-face { font-family: Saira; src: url("../../frontend/node_modules/@fontsource-variable/saira/files/saira-latin-wght-normal.woff2"); font-weight: 100 900; }
 @font-face { font-family: Hanken; src: url("../../frontend/node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2"); font-weight: 100 900; }
 @font-face { font-family: Plex; src: url("../../frontend/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2"); }
-:root { --ink: #1c1a17; --soft: #5b554c; --line: #ddd6c9; --gold: #96691c; --paper: #faf7f1; --red: #b3341f; --green: #1f7a5c; }
-* { box-sizing: border-box; } html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-@page { size: A4; margin: 17mm 17mm 19mm; } @page :first { margin: 0; }
-body { margin: 0; font: 10.6pt/1.5 Hanken, sans-serif; color: var(--ink); }
-h1, h2, h3 { font-family: Saira, sans-serif; line-height: 1.2; margin: 0; }
-h2 { break-before: page; font-size: 21pt; font-weight: 600; padding-bottom: 7pt; border-bottom: 2pt solid var(--gold); margin-bottom: 12pt; } h2.plain { break-before: auto; }
-h3 { font-size: 13.5pt; font-weight: 600; margin: 15pt 0 5pt; break-after: avoid; }
-p { margin: 0 0 8pt; } a { color: #285a9c; text-decoration: none; } b { font-weight: 650; }
-ul, ol { margin: 0 0 9pt; padding-left: 15pt; } li { margin-bottom: 3pt; }
-kbd, code, pre { font: 9.2pt/1.45 Plex, monospace; } kbd { background: #f1ebdf; border: .6pt solid var(--line); border-radius: 3pt; padding: .5pt 3.5pt; white-space: nowrap; } code { background: #f1ebdf; border-radius: 3pt; padding: 1pt 3.5pt; }
-pre { background: #1d1a16; color: #f4ead6; border-radius: 4pt; padding: 7pt 10pt; margin: 5pt 0 7pt; white-space: pre-wrap; break-inside: avoid; }
-.cover { height: 297mm; background: #11100e; color: #f3eee4; padding: 26mm 20mm 0; position: relative; overflow: hidden; } .cover .emblem { width: 20mm; }
-.cover h1 { font-size: 46pt; font-weight: 600; margin-top: 7mm; } .cover .sub { font: 500 19pt Saira; color: #dcb163; margin: 0 0 7mm; } .cover .lead { font-size: 12.5pt; max-width: 118mm; color: #cfc7b8; }
-.cover .hero { position: absolute; left: 20mm; top: 142mm; width: 215mm; border: 1pt solid #4b4438; border-radius: 5pt; } .cover .ver { position: absolute; left: 20mm; bottom: 10mm; margin: 0; color: #a89f8f; background: #11100e; padding: 2mm 3mm 2mm 0; }
-.toc { break-before: page; } .toc ol { list-style: none; padding: 0; margin: 0; } .toc li { display: flex; align-items: baseline; gap: 6pt; padding: 5.5pt 0; border-bottom: .6pt solid var(--line); margin: 0; } .toc li a { color: var(--ink); font-size: 11.5pt; } .toc li i { flex: 1; } .toc li span { font: 10pt Plex; color: var(--gold); }
-table { width: 100%; border-collapse: collapse; margin: 4pt 0 11pt; font-size: 9.9pt; } th { text-align: left; font-family: Saira; font-weight: 600; color: var(--gold); border-bottom: 1.2pt solid var(--gold); padding: 4pt 8pt 4pt 0; } td { border-bottom: .6pt solid var(--line); padding: 5pt 8pt 5pt 0; vertical-align: top; } tr { break-inside: avoid; } td ul { margin: 0; padding-left: 12pt; }
-.cmds td:first-child, .trouble td:first-child { width: 36%; } .menu td:first-child { width: 25%; } .menu td:last-child { width: 21%; color: var(--soft); } .six td:first-child { width: 33%; font-weight: 650; } .attacks td:first-child { width: 33%; } .attacks td:last-child { width: 28%; }
-.box { border-left: 3pt solid var(--gold); background: var(--paper); padding: 8pt 11pt; margin: 9pt 0 11pt; break-inside: avoid; } .box.warn { border-color: var(--red); background: #fbf1ed; } .note { color: var(--soft); font-size: 9.8pt; }
-.steps { list-style: none; counter-reset: s; padding: 0; } .steps > li { counter-increment: s; position: relative; padding-left: 24pt; margin-bottom: 7pt; break-inside: avoid; } .steps > li::before { content: counter(s); position: absolute; left: 0; top: .5pt; width: 16pt; height: 16pt; border: 1pt solid var(--gold); border-radius: 50%; color: var(--gold); font: 600 9pt/14.5pt Saira; text-align: center; }
-.parts li { margin-bottom: 5pt; } .red { color: var(--red); font-weight: 650; } .green { color: var(--green); font-weight: 650; }
-.flow { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7pt; counter-reset: f; margin: 10pt 0 12pt; } .flow li { counter-increment: f; border: .8pt solid var(--line); border-top: 2.5pt solid var(--gold); padding: 7pt 9pt; margin: 0; } .flow b { display: block; font-family: Saira; font-size: 11.5pt; } .flow b::before { content: counter(f) ". "; color: var(--gold); } .flow span { font-size: 9.6pt; color: var(--soft); }
-figure { margin: 9pt 0 12pt; break-inside: avoid; } figure img { width: 100%; display: block; border: .8pt solid #3a352d; border-radius: 4pt; } figcaption { font-size: 9.3pt; color: var(--soft); margin-top: 4pt; } figure { width: 86%; } figure.wide { width: 100%; } figure.half { width: 66%; }
-.words dt { font-weight: 650; break-after: avoid; } .words dd { margin: 0 0 6pt; } .end { margin-top: 14pt; font-weight: 650; }
-table:not(.attacks):not(.menu):not(.trouble) { break-inside: avoid; }
+:root { --page: #11100e; --panel: #1b1815; --ink: #ebe4d7; --bright: #fbf6ec; --soft: #b9b0a0; --line: #3a342b; --gold: #dcb163; --red: #ff8b73; --green: #7fd6b2; --link: #9cc3f5; }
+* { box-sizing: border-box; } html { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: var(--page); }
+/* The page itself is dark, margins included, so no sheet has a white frame. */
+/* Printing clips what leaves the text area, so part of the side margin belongs to the body: the numbered circles need it. */
+@page { size: A4; margin: 16mm 10mm 18mm; background: #11100e; @bottom-left { content: "AegisAI user manual"; font: 9pt Hanken; color: #b9b0a0; padding-left: 7mm; } @bottom-right { content: counter(page); font: 9pt Hanken; color: #b9b0a0; padding-right: 7mm; } }
+@page :first { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+body { margin: 0 7mm; font: 10.8pt/1.55 Hanken, sans-serif; color: var(--ink); }
+h1, h2, h3 { font-family: Saira, sans-serif; line-height: 1.2; margin: 0; color: var(--bright); text-wrap: balance; }
+h2 { break-before: page; font-size: 23pt; font-weight: 600; display: flex; gap: 11pt; align-items: baseline; margin-bottom: 10pt; } h2 i { font-style: normal; color: var(--gold); min-width: 1.1em; } h2.plain { break-before: auto; }
+h3 { font-size: 14pt; font-weight: 600; margin: 16pt 0 5pt; break-after: avoid; }
+p { margin: 0 0 8pt; orphans: 3; widows: 3; } a { color: var(--link); text-decoration: none; } b { font-weight: 680; color: var(--bright); } .lead { font-size: 12pt; }
+ul, ol { margin: 0 0 9pt; padding-left: 15pt; } li { margin-bottom: 3.5pt; } li::marker { color: var(--gold); }
+kbd, code, pre { font: 9.3pt/1.5 Plex, monospace; } kbd, code { background: #26221c; color: #f1d9a8; border-radius: 3pt; padding: 1pt 4pt; } kbd { white-space: nowrap; } code { white-space: nowrap; }
+pre { background: #080706; color: #f1d9a8; border: .7pt solid var(--line); border-radius: 4pt; padding: 7pt 10pt; margin: 5pt 0 8pt; white-space: pre-wrap; break-inside: avoid; }
+
+.cover { height: 297mm; margin: 0 -7mm; position: relative; overflow: hidden; padding: 24mm 20mm 0; } .cover .emblem { width: 19mm; }
+.cover h1 { font-size: 50pt; font-weight: 600; margin-top: 6mm; } .cover .sub { font: 500 20pt Saira; color: var(--gold); margin: 0 0 6mm; } .cover .lead { font-size: 13pt; max-width: 128mm; color: var(--ink); }
+/* The whole scene fits the sheet. Its edges fade into the page, so nothing looks cut off. */
+.cover .scene { position: absolute; left: 0; right: 0; bottom: 21mm; margin: 0; } .cover .scene img { width: 100%; display: block; }
+.cover .scene::after { content: ""; position: absolute; inset: -1mm; background: linear-gradient(#11100e, #11100e00 14%, #11100e00 86%, #11100e), linear-gradient(90deg, #11100e, #11100e00 7%, #11100e00 93%, #11100e); }
+.cover .ver { position: absolute; left: 20mm; bottom: 11mm; margin: 0; color: var(--soft); }
+
+.toc { break-before: page; } .toc h2 { margin-bottom: 13pt; } .toc .cols { columns: 2; column-gap: 12mm; } .toc section { break-inside: avoid; margin-bottom: 14pt; } .toc h3 { margin: 0 0 3pt; font-size: 12.5pt; color: var(--gold); }
+.toc ol { list-style: none; padding: 0; margin: 0; } .toc li { display: flex; align-items: baseline; gap: 7pt; padding: 4.5pt 0; border-bottom: .6pt solid var(--line); margin: 0; line-height: 1.35; } .toc li a { color: var(--ink); flex: 1; } .toc li i { font: 9pt Plex; color: var(--soft); width: 15pt; } .toc li span { font: 9.5pt Plex; color: var(--gold); }
+
+table { width: 100%; border-collapse: collapse; margin: 5pt 0 12pt; font-size: 10pt; line-height: 1.45; } th { text-align: left; font-family: Saira; font-weight: 600; color: var(--gold); border-bottom: 1pt solid var(--gold); padding: 4pt 10pt 4pt 0; } thead { display: table-header-group; }
+td { border-bottom: .6pt solid var(--line); padding: 5.5pt 10pt 5.5pt 0; vertical-align: top; } th:last-child, td:last-child { padding-right: 0; } tr, table { break-inside: avoid; } table.long { break-inside: auto; } td ul { margin: 0; padding-left: 12pt; }
+.w20 td:first-child { width: 20%; } .w26 td:first-child { width: 26%; } .w34 td:first-child { width: 34%; } .w42 td:first-child { width: 42%; } .menu td:last-child { width: 22%; color: var(--soft); } .attacks td:last-child { width: 27%; }
+.box { border: .7pt solid var(--line); border-left: 3pt solid var(--gold); background: var(--panel); border-radius: 3pt; padding: 8pt 12pt; margin: 9pt 0 12pt; break-inside: avoid; } .box.warn { border-left-color: var(--red); } .box p:last-child { margin: 0; } .note { color: var(--soft); font-size: 10pt; }
+.red { color: var(--red); font-weight: 680; } .green { color: var(--green); font-weight: 680; } .amber { color: var(--gold); font-weight: 680; }
+
+.steps, .keys { list-style: none; counter-reset: s; padding: 0; } .steps > li, .keys > li { counter-increment: s; position: relative; padding-left: 25pt; margin-bottom: 7pt; break-inside: avoid; }
+.steps > li::before, .keys > li::before { content: counter(s); position: absolute; left: 0; top: .3pt; width: 16pt; height: 16pt; border-radius: 50%; font: 650 9pt/16pt Saira; text-align: center; box-shadow: inset 0 0 0 1pt var(--gold); color: var(--gold); }
+/* The same filled circle marks the place in the picture and its explanation. */
+.keys { columns: 2; column-gap: 9mm; margin-top: 9pt; } .keys > li::before { background: var(--gold); color: #1a150b; } .shot { position: relative; display: block; } .shot b { position: absolute; width: 17pt; height: 17pt; margin: -8.5pt 0 0 -8.5pt; border-radius: 50%; background: var(--gold); color: #1a150b; font: 700 9.5pt/17pt Saira; text-align: center; box-shadow: 0 0 0 1.6pt #11100e; }
+
+.flow { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7pt; counter-reset: f; margin: 10pt 0 13pt; } .flow li { counter-increment: f; background: var(--panel); border: .7pt solid var(--line); border-radius: 4pt; padding: 8pt 10pt; margin: 0; } .flow b { display: block; font-family: Saira; font-size: 12pt; } .flow b::before { content: counter(f) " "; color: var(--gold); } .flow span { font-size: 9.8pt; color: var(--soft); display: block; line-height: 1.4; }
+figure { margin: 9pt 0 12pt; break-inside: avoid; } figure img { width: 100%; display: block; border: .8pt solid #4a4337; border-radius: 4pt; } figcaption { font-size: 9.6pt; color: var(--soft); margin-top: 5pt; line-height: 1.4; }
+figure.mid { width: 78%; } figure.part { width: 66%; } figure.most { width: 87%; } figure.small { width: 60%; } .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; align-items: start; break-inside: avoid; } .two figure { margin-bottom: 8pt; }
+.words { columns: 2; column-gap: 10mm; } .words div { break-inside: avoid; margin-bottom: 8pt; } .words dt { font-weight: 680; color: var(--gold); } .words dd { margin: 0; } .end { margin-top: 12pt; font-weight: 650; }
+.keep { break-inside: avoid; } .side { display: grid; grid-template-columns: 1.15fr 1fr; gap: 9mm; align-items: start; } .side .keys { columns: 1; } .side figure { margin-bottom: 6pt; }
+/* For the one page that is too long for a picture: it fades out where it continues. */
+.crop .shot { height: 88mm; overflow: hidden; } .side .shot b { width: 14pt; height: 14pt; margin: -7pt 0 0 -7pt; font-size: 8pt; line-height: 14pt; }
+.fade .shot::after { content: ""; position: absolute; inset: auto 0 0; height: 15mm; background: linear-gradient(#11100e00, #11100e); } .fade img { border-bottom: 0; } .fade .shot b { z-index: 1; }
+.newpage { break-before: page; } h3.newpage { margin-top: 0; }
