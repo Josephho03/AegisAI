@@ -54,7 +54,7 @@ Last checked: 28 December 2026.
 | Backup and restore with Docker Compose, here and on GitHub | Changed data came back, a table from a newer version was gone, and a damaged file changed nothing |
 | Docker restarted under a running AegisAI, on GitHub | All five parts came back by themselves |
 | **The sensor starting by itself, on real Windows, Mac and Linux machines, on GitHub** | It started in the background, noticed a changed file and could be removed again. On Windows, an ordinary user without administrator rights was told why sign-ins are hidden, and could read them after joining *Event Log Readers* |
-| The first seven sensor checks on one ordinary Windows 11 PC, with sensor 1.1.1 | All passed. Sensor 1.2.0 has not run there yet |
+| The sensor's self-check on one ordinary Windows 11 PC, with sensor 1.2.0 | Six of seven passed. The seventh, sign-ins, was not possible without administrator rights, and the check says so |
 
 Checked on version 3 and not repeated:
 
