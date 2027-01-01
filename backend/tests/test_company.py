@@ -224,7 +224,7 @@ def test_a_serious_incident_is_sent_once(webhook, db):
     api = Api("responder")
     inc = start(api, "LAB-02")
     assert len(sent) == 1 and inc["ref"] in sent[0] and "HIGH" in sent[0]
-    assert "SECRET-PART" not in api.get("/settings/status").text and "hooks.slack.com" in api.get("/settings/status").json()["alerts"]["detail"]
+    assert "SECRET-PART" not in api.get("/settings/status").text and api.get("/settings/status").json()["alerts"]["detail"].endswith(" to hooks.slack.com.")
     assert "SECRET-PART" not in str([a.details for a in db.scalars(select(AuditEvent))])
 
 

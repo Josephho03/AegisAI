@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 
 from ..config import get_settings
 
+log = logging.getLogger("aegis.ai")
 T = TypeVar("T", bound=BaseModel)
 MAX_PROMPT_CHARS = 60_000
 # Ollama reads only the last 4,096 tokens unless told otherwise, and drops the start, our rules included, in silence.
@@ -30,7 +32,27 @@ def one_language(text: str, asked: str) -> str:
 
 
 class ProviderError(Exception):
-    pass
+    """Why a model gave no usable answer. People are shown `reason_for`, never the error itself."""
+
+
+UNKNOWN = "The model did not answer"
+REASONS = (
+    "The model timed out", "The model API returned an error", "The model API refused the key", "The model API is busy or over its limit",
+    "The model API is unreachable", "The model returned malformed output", "The model stopped early",
+    "The local model timed out", "The local model is unavailable", "The local model wrote too much and was cut off",
+    "The local model returned malformed output twice",
+)
+
+
+def reason_for(err: ProviderError) -> str:
+    """One sentence from the fixed list above. The cause, which can hold addresses or internals, goes to the server log only."""
+    log.warning("A model call failed: %s", err, exc_info=err)
+    said = str(err)
+    return next((reason for reason in REASONS if reason == said), UNKNOWN)
+
+
+def _refusal(status: int) -> str:
+    return {401: "The model API refused the key", 403: "The model API refused the key", 429: "The model API is busy or over its limit"}.get(status, "The model API returned an error")
 
 
 @dataclass
@@ -71,13 +93,14 @@ class AnthropicProvider:
         except self._sdk.APITimeoutError as err:
             raise ProviderError("The model timed out") from err
         except self._sdk.APIStatusError as err:
-            raise ProviderError(f"The model API returned HTTP {err.status_code}") from err
+            raise ProviderError(_refusal(err.status_code)) from err
         except self._sdk.APIConnectionError as err:
             raise ProviderError("The model API is unreachable") from err
         except (ValidationError, ValueError) as err:
             raise ProviderError("The model returned malformed output") from err
         if response.stop_reason != "end_turn" or response.parsed_output is None:
-            raise ProviderError(f"The model stopped early ({response.stop_reason})")
+            log.warning("The model stopped early: %s", response.stop_reason)
+            raise ProviderError("The model stopped early")
         return Result(response.parsed_output, response.model, (time.perf_counter() - started) * 1000,
                       {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens})
 

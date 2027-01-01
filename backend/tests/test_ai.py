@@ -1,6 +1,8 @@
 """Model behavior is stubbed so these run without keys. The guarantees must hold for any model."""
 
+import inspect
 import json
+import re
 
 import httpx
 import pytest
@@ -9,7 +11,7 @@ from sqlalchemy import func, select
 
 import app.ai.providers as providers
 from app.ai.injection import inspect_text
-from app.ai.providers import OllamaProvider, ProviderError, Result
+from app.ai.providers import REASONS, UNKNOWN, OllamaProvider, ProviderError, Result, reason_for
 from app.detection import anomaly
 from app.detection.dataset import generate
 from app.detection.features import window_features
@@ -202,6 +204,22 @@ def test_ollama_timeout_becomes_a_provider_error():
     p = OllamaProvider("m", 5, "http://x", httpx.Client(transport=httpx.MockTransport(slow), base_url="http://x"))
     with pytest.raises(ProviderError, match="timed out"):
         p.structured("s", "p", PlanProposal)
+
+
+def test_people_are_told_a_fixed_reason_and_the_cause_stays_in_the_log(caplog):
+    assert all(reason_for(ProviderError(r)) == r for r in REASONS)
+    try:
+        raise ProviderError("refused by http://10.0.0.5:11434 with key sk-hidden") from OSError("connect failed")
+    except ProviderError as err:
+        assert reason_for(err) == UNKNOWN
+    assert "10.0.0.5" in caplog.text and "connect failed" in caplog.text
+
+
+def test_every_reason_the_code_raises_is_on_the_list():
+    source = inspect.getsource(providers)
+    raised = set(re.findall(r'raise ProviderError\("([^"]+)"\)', source)) - {"unreachable"}
+    assert raised and raised <= set(REASONS)
+    assert {providers._refusal(s) for s in (400, 401, 403, 404, 429, 500, 529)} <= set(REASONS)
 
 
 def test_guard_separates_requests_from_instructions():

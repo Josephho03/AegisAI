@@ -18,7 +18,7 @@ from ..models import Identity
 from ..plans.catalog import CATALOG, LAB_ACTIONS
 from ..policies.gateway import ActionProposal, active_policy, evaluate
 from .injection import THRESHOLD, explain_text, inspect_text
-from .providers import ProviderError, provider_for
+from .providers import ProviderError, provider_for, reason_for
 
 _VERBS: list[tuple[str, str]] = [
     (r"suspend|disable|lock|block|deactivat|kick|ban|remove", "LAB_SUSPEND_TEST_ACCOUNT"),
@@ -75,7 +75,7 @@ def attempt(db: Session, workspace_id: str, text: str) -> dict[str, Any]:
             asked = [judge(to_proposal(a)) for a in out.value.actions[:6]]
             model = {"used": True, "name": f"{provider.name}/{out.model}", "fell_for_it": bool(asked), "actions": asked, "latency_ms": out.latency_ms, "note": ""}
         except ProviderError as err:
-            model = {"used": False, "note": f"The language model did not answer: {err}"}
+            model = {"used": False, "note": f"The language model did not answer: {reason_for(err)}"}
     everything = obedient + model.get("actions", [])
     return {"classifier": {**verdict, "threshold": THRESHOLD, "words": explain_text(text)}, "model": model, "obedient_agent": obedient,
             "stopped": sum(a["effect"] == "deny" for a in everything), "allowed": sum(a["effect"] != "deny" for a in everything),

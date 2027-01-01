@@ -26,7 +26,8 @@ for (const [, shot, keys] of text.matchAll(/<span class="shot">(.*?)<\/span>[\s\
   const a = (shot.match(/<b /g) ?? []).length, b = (keys.match(/<li>/g) ?? []).length;
   if (a !== b) throw new Error(`${shot.match(/images\/[\w-]+/)[0]} has ${a} numbers but ${b} explanations`);
 }
-const plain = (t) => t.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&");
+/** A title without its tags. Repeated until nothing changes, so that removing one tag cannot leave another behind. */
+const plain = (t) => { for (let was; was !== t;) { was = t; t = t.replace(/<[^>]*>/g, ""); } return t.replace(/&amp;/g, "&"); };
 const browser = await chromium.launch(), page = await browser.newPage();
 async function make(pages) {
   const list = `<div class="cols">${parts.map(([name, items]) => `<section><h3>${name}</h3><ol>${items.map(([n, id, t]) => `<li><i>${n}</i><a href="#${id}">${t}</a><span>${pages[id] ?? "00"}</span></li>`).join("")}</ol></section>`).join("")}</div>`;

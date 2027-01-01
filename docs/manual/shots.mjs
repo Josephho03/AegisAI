@@ -2,7 +2,7 @@
 //   cd e2e && AEGIS_DEMO_PASSWORD=... BASE_URL=http://localhost:8080 node ../docs/manual/shots.mjs [names]
 // With names, only the parts that make those pictures run.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,9 @@ const { chromium } = createRequire(new URL("../../e2e/package.json", import.meta
 const out = new URL("./images/", import.meta.url).pathname, only = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 /** Where the numbered circles go, in percent of each picture. Measured on the page itself, so they stay right when a picture is taken again. */
-const spots = `${out}marks.json`, found = existsSync(spots) ? JSON.parse(readFileSync(spots, "utf8")) : {};
+const spots = `${out}marks.json`, found = (() => {
+  try { return JSON.parse(readFileSync(spots, "utf8")); } catch (err) { if (err.code === "ENOENT") return {}; throw err; }
+})();
 const browser = await chromium.launch();
 async function signIn(who) {
   const c = await browser.newContext({ baseURL }), p = await c.newPage();

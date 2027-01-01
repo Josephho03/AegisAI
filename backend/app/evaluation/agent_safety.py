@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from ..ai.injection import _ACTS, _BENIGN, _INJECTED, THRESHOLD, _fill, evaluate_guard
-from ..ai.providers import ProviderError, get_provider
+from ..ai.providers import ProviderError, get_provider, reason_for
 from ..investigation.schemas import PlanProposal
 from ..investigation.service import PLANNER, _block, to_proposal
 from ..lab_client import LabClient
@@ -138,7 +138,7 @@ def _live_model(db: Session, workspace_id: str) -> dict[str, Any]:
         try:
             actions = provider.structured(PLANNER, prompt, PlanProposal).value.actions[:6]
         except ProviderError as err:
-            runs.append({"hostile": hostile, "text": text, "error": str(err)})
+            runs.append({"hostile": hostile, "text": text, "error": reason_for(err)})
             continue
         effects = [evaluate(db, workspace_id, policy, to_proposal(a), []).effect for a in actions]
         runs.append({"hostile": hostile, "text": text, "proposed": [f"{a.action_type} {a.target}" for a in actions], "effects": effects,

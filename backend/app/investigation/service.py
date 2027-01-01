@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..ai.providers import MAX_PROMPT_CHARS, ProviderError, provider_for
+from ..ai.providers import MAX_PROMPT_CHARS, ProviderError, provider_for, reason_for
 from ..audit.service import Actor, activity, record
 from ..detection.service import incident_detections, incident_events
 from ..hosts.channel import is_lab
@@ -121,7 +121,7 @@ def investigate(db: Session, incident: Incident, actor: Actor, use_model: bool, 
                 if advice.expected_verification.strip() in book_ids:  # small models sometimes repeat the id here
                     advice.expected_verification = "Follow the check in the cited runbook step."
         except ProviderError as err:
-            error = str(err)
+            error = reason_for(err)
     fallback = result is None
     if fallback and keep_if_failed:  # there is already a template on the page; say why the model did not replace it
         old = db.scalar(select(Finding).where(Finding.incident_id == incident.id, Finding.status == "current"))
@@ -203,7 +203,7 @@ def answer(db: Session, workspace_id: str, question: str, incident: Incident | N
                     "limitations": out.value.limitations, "provider": provider.name, "model": out.model,
                     "fallback": False, "error": "", "dropped_citations": dropped}
         except ProviderError as err:
-            error = str(err)
+            error = reason_for(err)
     text, cited = _offline_answer(db, question.lower(), incident, records, passages)
     return {"answer": text, "citations": _cards(cited, records, passages), "provider": "offline",
             "model": "deterministic-retrieval", "fallback": True, "error": error, "dropped_citations": 0,

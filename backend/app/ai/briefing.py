@@ -20,7 +20,7 @@ from ..incidents.state import ACTIVE
 from ..models import Asset, Detection, Event, Incident, PolicyDecision
 from ..util import plural, utcnow
 from .limits import most, short
-from .providers import ProviderError, provider_for
+from .providers import ProviderError, provider_for, reason_for
 
 
 class Sentence(BaseModel):
@@ -105,6 +105,6 @@ def write(db: Session, workspace_id: str, lab: bool, hours: int) -> dict[str, An
                 return {"sentences": kept, "dropped": dropped, "facts": facts, "by": f"{provider.name}/{out.model}", "fallback": False, "note": ""}
             error = "Every sentence the model wrote failed the check against the facts." if dropped else "The model wrote nothing."
         except ProviderError as err:
-            error = str(err)
+            error = reason_for(err)
     return {"sentences": [{"text": f["text"], "facts": [f["id"]], "incident_id": f["incident_id"]} for f in facts], "dropped": [], "facts": facts,
             "by": "stored records", "fallback": True, "note": error}

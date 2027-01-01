@@ -20,7 +20,7 @@ from ..hunting.query import FIELDS, GROUPS, LAB_EVENTS, LIVE_EVENTS, Term, parse
 from ..models import Asset, Detection, Identity, Incident, IncidentEvidence
 from ..util import DomainError
 from .limits import short
-from .providers import ProviderError, provider_for
+from .providers import ProviderError, provider_for, reason_for
 
 
 class SearchDraft(BaseModel):
@@ -167,8 +167,10 @@ def _ask(db: Session, lab: bool, system: str, sentence: str, schema: type[BaseMo
         out = provider.structured(f"{system} Only these events are ever recorded: {recorded}.", f"<sentence>\n{sentence.replace('<', ' ').replace('>', ' ')}\n</sentence>", schema)
         out.value.query = _tidy(out.value.query, lab)  # type: ignore[attr-defined]
         return out.value, f"{provider.name}/{out.model}", ""
-    except (ProviderError, DomainError) as err:
-        return None, "", str(err)
+    except ProviderError as err:
+        return None, "", reason_for(err)
+    except DomainError:
+        return None, "", "The model wrote a search this console cannot run"
 
 
 def draft_search(db: Session, workspace_id: str, lab: bool, sentence: str) -> dict[str, Any]:
