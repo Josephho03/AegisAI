@@ -44,6 +44,8 @@ def create_app() -> FastAPI:
         result.headers["X-Request-ID"] = request.state.request_id
         result.headers["X-Content-Type-Options"] = "nosniff"
         result.headers["Referrer-Policy"] = "no-referrer"
+        result.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        result.headers["X-Frame-Options"] = "DENY"
         result.headers.setdefault("Cache-Control", "no-store")
         return result
 
